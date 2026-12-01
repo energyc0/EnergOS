@@ -3,7 +3,7 @@
 #include "kernel/kassert.h"
 #include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
-#include "util/util.h"
+#include "util/string.h"
 
 extern int main(void);
 extern void PendSV_Handler(void);

@@ -15,12 +15,17 @@ add_library(LFS
 	LittleFS/lfs_util.c
 	lfs_impl.c
 )
+target_compile_options(LFS PRIVATE
+	-include
+	${CMAKE_CURRENT_SOURCE_DIR}/lfs_config.h
+)
 target_link_libraries(LFS PRIVATE HAL)
 
 set(LFS_CONFIG_DIR ${CMAKE_CURRENT_LIST_DIR})
 message(STATUS "LFS_CONFIG_DIR: ${LFS_CONFIG_DIR}")
 
 target_include_directories(LFS PUBLIC 
+	${PROJECT_SOURCE_DIR}/util
 	${LFS_CONFIG_DIR}
 	${PROJECT_SOURCE_DIR}
 )

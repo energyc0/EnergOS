@@ -10,7 +10,6 @@
 #include "stm32f4xx_hal.h"
 #include "syscall.h"
 #include "uart.h"
-#include "util/util.h"
 
 typedef struct {
   uint32_t r0;

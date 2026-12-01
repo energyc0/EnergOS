@@ -1,5 +1,7 @@
 #include <stdint.h>
 
+#include "lfs_config.h"
+#include "LittleFS/lfs.h"
 #include "kassert.h"
 #include "portable/stm32f411re/w25q64.h"
 #include "portable/uart.h"
@@ -7,9 +9,6 @@
 #include "stm32f4xx_hal_gpio.h"
 #include "stm32f4xx_hal_spi.h"
 #include "task.h"
-#include "user/bad_task.h"
-#include "user/printer.h"
-#include "user/shell.h"
 /*
 static const char task_message_1[] __attribute__((section(".user_rodata"))) =
     "p1\n";
@@ -31,6 +30,11 @@ static const struct msg_and_time arg2
 #define MY_VAR_VALUE (0xDEADBEEF)
 #define MY_VAR_ADDR (0x00)
 
+extern const struct lfs_config cfg;
+
+lfs_t lfs;
+lfs_file_t file;
+
 void main() {
   // Task_Create("p1", printer, (void *)&arg1, T_USER);
   // Task_Create("p2", printer, (void *)&arg2, T_USER);
@@ -51,23 +55,40 @@ void main() {
   uint32_t jedec_id = W25Q64_ReadJEDEC_ID(&handler);
   kassert(jedec_id == W25Q64_JEDEC_ID);
 
-  uint32_t my_var = 0;
-  pUART_SendString((uint8_t*)"First read:\n\r");
-  W25Q64_Read(&handler, MY_VAR_ADDR, (uint8_t*)&my_var, sizeof(my_var));
-  pUart_Send_Hex(my_var);
-  pUART_SendString((uint8_t*)"\r\n");
+  struct lfs_config fs_cfg = cfg;
+  fs_cfg.context = &handler;
 
-  if (my_var != MY_VAR_VALUE) {
-    W25Q64_EraseSector4KB(&handler, MY_VAR_ADDR);
-    while (W25Q64_Is_Busy(&handler));
-    my_var = MY_VAR_VALUE;
-    W25Q64_Write(&handler, MY_VAR_ADDR, (uint8_t*)&my_var, sizeof(my_var));
-    while (W25Q64_Is_Busy(&handler));
-    my_var = 0;
-    W25Q64_Read(&handler, MY_VAR_ADDR, (uint8_t*)&my_var, sizeof(my_var));
-    pUART_SendString((uint8_t*)"Second read:\n\r");
-    pUart_Send_Hex(my_var);
-    pUART_SendString((uint8_t*)"\r\n");
+  int err = lfs_mount(&lfs, &fs_cfg);
+
+  // reformat if we can't mount the filesystem
+  // this should only happen on the first boot
+  if (err) {
+    lfs_format(&lfs, &fs_cfg);
+    lfs_mount(&lfs, &fs_cfg);
   }
+
+  char buf[512];
+  struct lfs_file_config file_cfg = {.buffer = buf};
+
+  // read current count
+  uint32_t boot_count = 0;
+  lfs_file_opencfg(&lfs, &file, "boot_count", LFS_O_RDWR | LFS_O_CREAT,
+                   &file_cfg);
+  lfs_file_read(&lfs, &file, &boot_count, sizeof(boot_count));
+
+  // update boot count
+  boot_count += 1;
+  lfs_file_rewind(&lfs, &file);
+  lfs_file_write(&lfs, &file, &boot_count, sizeof(boot_count));
+
+  // remember the storage is not updated until the file is closed successfully
+  lfs_file_close(&lfs, &file);
+
+  // release any resources we were using
+  lfs_unmount(&lfs);
+
+  pUART_SendString((uint8_t *)"Boot count: ");
+  pUart_Send_Int(boot_count);
+  pUART_SendString((uint8_t *)"\n\r");
   Scheduler_Start();
 }

@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "stm32f4xx_hal.h"
+#include "util/string.h"
 #include "util/util.h"
 
 #define INT_BUFFER_SIZE 12
@@ -72,7 +73,7 @@ uint32_t pUART_SendByte(uint8_t byte) {
 
 uint32_t pUART_SendString(const uint8_t *str) {
   if (str == NULL) return 0;
-  uint16_t size = (uint16_t)Util_Strlen((const char *)str);
+  uint16_t size = (uint16_t)strlen((const char *)str);
   HAL_StatusTypeDef status =
       HAL_UART_Transmit(&huart2, (uint8_t *)str, size, HAL_MAX_DELAY);
   switch (status) {
@@ -105,12 +106,12 @@ uint32_t pUART_Receive(uint8_t *buf, uint32_t size, uint32_t timeout_ms) {
 
 uint32_t pUart_Send_Hex(uint32_t value) {
   char buffer[HEX_BUFFER_SIZE];
-  Util_Itohex(value, buffer, sizeof(buffer));
+  itox(value, buffer, sizeof(buffer));
   return pUART_SendString((const uint8_t *)buffer);
 }
 
 uint32_t pUart_Send_Int(int32_t value) {
   char buffer[INT_BUFFER_SIZE];
-  Util_Itoa(value, buffer, sizeof(buffer));
+  itoa(value, buffer, sizeof(buffer));
   return pUART_SendString((const uint8_t *)buffer);
 }

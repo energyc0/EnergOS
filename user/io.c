@@ -14,7 +14,7 @@ uint32_t Write_Str(const char* s) { return Uart_Queue_Write(s); }
 
 uint32_t Write_Int(int32_t n) {
   char buf[12];
-  Util_Itoa(n, buf, sizeof(buf));
+  itoa(n, buf, sizeof(buf));
   return Uart_Queue_Write(buf);
 }
 
@@ -39,6 +39,6 @@ uint32_t Read_Buf(uint8_t* buf, uint32_t size) { return Read(buf, size); }
 
 uint32_t Write_Hex(uint32_t v) {
   char buf[11];
-  Util_Itohex(v, buf, sizeof(buf));
+  itox(v, buf, sizeof(buf));
   return Uart_Queue_Write(buf);
 }

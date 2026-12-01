@@ -17,6 +17,8 @@
 // lookahead buffer must be a multiple of 32, also it has uint32_t type
 #define STATIC_LOOKAHEAD_BUF_SIZE (PAGESIZE_BYTES / sizeof(uint32_t))
 
+#define FS_CONTEXT 0
+
 #define W25Q64_JEDEC_ID (0xEF4017)
 
 typedef struct {

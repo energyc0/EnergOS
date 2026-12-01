@@ -1,16 +1,38 @@
+#include <stdint.h>
+
 #include "LittleFS/lfs.h"
 #include "portable/kernel_config.h"
 
 #ifdef W25Q64
 #include "portable/stm32f411re/w25q64.h"
-#endif
 
 int lfs_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
-             void *buffer, lfs_size_t size);
+             void *buffer, lfs_size_t size) {
+  uint32_t addr = (c->block_size * block) + off;
+  W25Q64_Read((W25Q64_Handle *)c->context, addr, buffer, size);
+  return LFS_ERR_OK;
+}
+
 int lfs_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
-             const void *buffer, lfs_size_t size);
-int lfs_erase(const struct lfs_config *c, lfs_block_t block);
-int lfs_sync(const struct lfs_config *c);
+             const void *buffer, lfs_size_t size) {
+  uint32_t addr = c->block_size * block + off;
+  W25Q64_Write((W25Q64_Handle *)c->context, addr, buffer, size);
+  return LFS_ERR_OK;
+}
+
+int lfs_erase(const struct lfs_config *c, lfs_block_t block) {
+  uint32_t addr = c->block_size * block;
+  // block = 4 KB
+  W25Q64_EraseSector4KB((W25Q64_Handle *)c->context, addr);
+  return LFS_ERR_OK;
+}
+
+int lfs_sync(const struct lfs_config *c) {
+  (void)c;
+  return LFS_ERR_OK;
+}
+
+#endif
 
 static uint8_t lfs_read_buf[STATIC_READ_BUF_SIZE];
 static uint8_t lfs_prog_buf[STATIC_PROG_BUF_SIZE];
@@ -18,7 +40,7 @@ static uint8_t lfs_prog_buf[STATIC_PROG_BUF_SIZE];
 static uint32_t lfs_lookahead_buf[STATIC_LOOKAHEAD_BUF_SIZE];
 
 const struct lfs_config cfg = {
-    .context = 0,
+    .context = FS_CONTEXT,
     .read = lfs_read,
     .prog = lfs_prog,
     .erase = lfs_erase,

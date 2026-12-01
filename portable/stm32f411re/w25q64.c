@@ -6,7 +6,7 @@
 #include "stm32f4xx_hal_def.h"
 #include "stm32f4xx_hal_gpio.h"
 #include "stm32f4xx_hal_spi.h"
-#include "util/util.h"
+#include "util/string.h"
 
 #define CMD_JEDEC_ID (0x9F)
 #define CMD_WRITE_ENABLE (0x06)
@@ -64,6 +64,7 @@ static void Wait_Busy(W25Q64_Handle *dev) {
 
 uint32_t W25Q64_Init(W25Q64_Handle *dev, SPI_HandleTypeDef *hspi,
                      SPI_TypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin) {
+  // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
   memset(hspi, 0, sizeof(*hspi));
   // APB2 Bus - 100 MHz
   hspi->Instance = spi;

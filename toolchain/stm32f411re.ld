@@ -39,6 +39,7 @@ SECTIONS
     *libPORT_LIB.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
     *libHAL.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
     *libgcc.a:*(.text .text.* .glue_7 .glue_7t)
+    *libLFS.a:*(.text .text.* .glue_7 .glue_7t)
     *(.glue_7 .glue_7t .vfp11_veneer .v4_bx .iplt)
 
     KEEP (*(.init))
@@ -66,6 +67,7 @@ SECTIONS
     *libPORT_LIB.a:*(.rodata .rodata.*)
     *libHAL.a:*(.rodata .rodata.*)
     *libgcc.a:*(.rodata .rodata.*)
+    *libLFS.a:*(.rodata .rodata.*)
     . = ALIGN(4);
   } >FLASH_KERNEL
 
@@ -120,6 +122,7 @@ SECTIONS
     *CMakeFiles/energos.elf.dir/*.obj(.data .data.*)
     *libPORT_LIB.a:*(.data .data.*)
     *libHAL.a:*(.data .data.*)
+    *libLFS.a:*(.data .data.*)
     *(.igot.plt)
 
     . = ALIGN(4);
@@ -150,6 +153,7 @@ SECTIONS
     *CMakeFiles/energos.elf.dir/*.obj(.bss .bss.* COMMON)
     *libPORT_LIB.a:*(.bss .bss.* COMMON)
     *libHAL.a:*(.bss .bss.* COMMON)
+    *libLFS.a:*(.bss .bss.* COMMON)
 
     . = ALIGN(4);
     _ebss = .;         /* define a global symbol at bss end */
@@ -199,7 +203,6 @@ SECTIONS
   /* Remove information from the standard libraries */
   /DISCARD/ :
   {
-    libc.a ( * )
     libm.a ( * )
     /*libgcc.a ( * )*/
 

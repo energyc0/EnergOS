@@ -8,7 +8,7 @@
 #include "syscall.h"
 #include "user/syscall.h"
 #include "util/slab.h"
-#include "util/util.h"
+#include "util/string.h"
 
 #define SHELL_BACKSPACE 0x08
 #define SHELL_DEL 0x7F
@@ -104,7 +104,7 @@ static void Parse_Prompt(struct args_for_tasks* p) {
   for (uint32_t i = 0; i < CMD_COUNT; i++) {
     const char* a = g_cmds[i].name;
     const char* b = p->arg.argv[0];
-    if (Util_Strcmp(a, b) == 0) {
+    if (strcmp(a, b) == 0) {
       uint32_t tid = Create(g_cmds[i].name, g_cmds[i].fn, &p->arg);
       if (tid == 0) {
         Write_Str("Error creating task.\n");

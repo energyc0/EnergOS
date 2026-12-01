@@ -25,42 +25,43 @@ typedef struct {
   SPI_HandleTypeDef *hspi;
   GPIO_TypeDef *cs_port;
   uint16_t cs_pin;
-} W25Q64_Handle;
+} w25q64_handle_t;
 
 /*
-  Initialize W25Q64_Handle and SPI_HandleTypeDef with given SPI_TypeDef and pin.
-  Pin must be configured before using W25Q64_Init()!
-  Return 0 on success, return 1 on failure.
+  Initialize w25q64_handle_t and SPI_HandleTypeDef with given SPI_TypeDef and
+  pin. Pin must be configured before using pW25Q64_Init()! Return 0 on success,
+  return 1 on failure.
 */
-uint32_t W25Q64_Init(W25Q64_Handle *dev, SPI_HandleTypeDef *hspi,
-                     SPI_TypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin);
+uint32_t pW25Q64_Init(w25q64_handle_t *dev, SPI_HandleTypeDef *hspi,
+                      SPI_TypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin);
 
 // Reads JEDEC_ID that must be 0x00EF4017
-uint32_t W25Q64_ReadJEDEC_ID(W25Q64_Handle *dev);
+uint32_t pW25Q64_Read_JEDEC_ID(w25q64_handle_t *dev);
 
-void W25Q64_Read(W25Q64_Handle *dev, uint32_t addr, uint8_t *buf, uint32_t len);
+void pW25Q64_Read(w25q64_handle_t *dev, uint32_t addr, uint8_t *buf,
+                  uint32_t len);
 
 // Write operations be used after erase commands.
 
 // Write page to the given address, if more length than 256 is given, then
 // truncate. If len == 0, then write nothing.
-void W25Q64_WritePage(W25Q64_Handle *dev, uint32_t addr, const uint8_t *buf,
-                      uint16_t len);
+void pW25Q64_Write_Page(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
+                        uint16_t len);
 
 // Write len bytes from buf to the given address.
 // If len == 0, do nothing.
-void W25Q64_Write(W25Q64_Handle *dev, uint32_t addr, const uint8_t *buf,
-                  uint16_t len);
+void pW25Q64_Write(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
+                   uint16_t len);
 
 // Return 1 on write operation executing, return 0 when cycle is finished and
 // ready to accept other commands again.
-uint32_t W25Q64_Is_Busy(W25Q64_Handle *dev);
+uint32_t pW25Q64_Is_Busy(w25q64_handle_t *dev);
 
 // Before erasing 4KB, 32KB or 64 KB need to wait for operation to complete.
-// You need to use W25Q64_Is_Busy() while
+// You need to use pW25Q64_Is_Busy() while
 
-void W25Q64_EraseSector4KB(W25Q64_Handle *dev, uint32_t addr);
-void W25Q64_EraseSector32KB(W25Q64_Handle *dev, uint32_t addr);
-void W25Q64_EraseSector64KB(W25Q64_Handle *dev, uint32_t addr);
+void pW25Q64_Erase_Sector_4KB(w25q64_handle_t *dev, uint32_t addr);
+void pW25Q64_Erase_Sector_32KB(w25q64_handle_t *dev, uint32_t addr);
+void pW25Q64_Erase_Sector_64KB(w25q64_handle_t *dev, uint32_t addr);
 
 #endif

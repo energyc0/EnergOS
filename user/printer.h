@@ -7,6 +7,6 @@ struct msg_and_time {
   uint32_t sleep_time;
 };
 
-void printer(void* msg_and_time);
+void Printer(void* msg_and_time);
 
 #endif

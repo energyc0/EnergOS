@@ -11,7 +11,7 @@
 
 UART_HandleTypeDef huart2;
 
-uint32_t pUart_Send(const uint8_t *data, uint32_t length) {
+uint32_t pUART_Send(const uint8_t *data, uint32_t length) {
   if (length == 0) return 0;
   if (data == NULL) return 0;
 
@@ -37,14 +37,14 @@ int pUART_Init(void) {
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_USART2_CLK_ENABLE();
 
-  GPIO_InitTypeDef GPIO_InitStruct = {0};
+  GPIO_InitTypeDef gpio_init_struct = {0};
 
-  GPIO_InitStruct.Pin = GPIO_PIN_2 | GPIO_PIN_3;
-  GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-  GPIO_InitStruct.Alternate = GPIO_AF7_USART2;
-  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+  gpio_init_struct.Pin = GPIO_PIN_2 | GPIO_PIN_3;
+  gpio_init_struct.Mode = GPIO_MODE_AF_PP;
+  gpio_init_struct.Pull = GPIO_PULLUP;
+  gpio_init_struct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+  gpio_init_struct.Alternate = GPIO_AF7_USART2;
+  HAL_GPIO_Init(GPIOA, &gpio_init_struct);
 
   huart2.Instance = USART2;
   huart2.Init.BaudRate = BAUDRATE;
@@ -58,7 +58,7 @@ int pUART_Init(void) {
   return HAL_UART_Init(&huart2) == HAL_OK;
 }
 
-uint32_t pUART_SendByte(uint8_t byte) {
+uint32_t pUART_Send_Byte(uint8_t byte) {
   HAL_StatusTypeDef status =
       HAL_UART_Transmit(&huart2, &byte, 1, HAL_MAX_DELAY);
   switch (status) {
@@ -71,7 +71,7 @@ uint32_t pUART_SendByte(uint8_t byte) {
   }
 }
 
-uint32_t pUART_SendString(const uint8_t *str) {
+uint32_t pUART_Send_String(const uint8_t *str) {
   if (str == NULL) return 0;
   uint16_t size = (uint16_t)strlen((const char *)str);
   HAL_StatusTypeDef status =
@@ -104,14 +104,14 @@ uint32_t pUART_Receive(uint8_t *buf, uint32_t size, uint32_t timeout_ms) {
   return bytes_read;
 }
 
-uint32_t pUart_Send_Hex(uint32_t value) {
+uint32_t pUART_Send_Hex(uint32_t value) {
   char buffer[HEX_BUFFER_SIZE];
   itox(value, buffer, sizeof(buffer));
-  return pUART_SendString((const uint8_t *)buffer);
+  return pUART_Send_String((const uint8_t *)buffer);
 }
 
-uint32_t pUart_Send_Int(int32_t value) {
+uint32_t pUART_Send_Int(int32_t value) {
   char buffer[INT_BUFFER_SIZE];
   itoa(value, buffer, sizeof(buffer));
-  return pUART_SendString((const uint8_t *)buffer);
+  return pUART_Send_String((const uint8_t *)buffer);
 }

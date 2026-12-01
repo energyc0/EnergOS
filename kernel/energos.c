@@ -36,11 +36,11 @@ lfs_t lfs;
 lfs_file_t file;
 
 void main() {
-  // Task_Create("p1", printer, (void *)&arg1, T_USER);
-  // Task_Create("p2", printer, (void *)&arg2, T_USER);
+  // Task_Create("p1", Printer, (void *)&arg1, T_USER);
+  // Task_Create("p2", Printer, (void *)&arg2, T_USER);
   //   Task_Create("bad_task", Bad_Task, 0, T_USER);
   //   Task_Create("Shell", Shell_Start, 0, T_USER);
-  W25Q64_Handle handler;
+  w25q64_handle_t handler;
   SPI_HandleTypeDef hspi = {0};
 
   CS_GPIO_CLK_ENABLE();
@@ -51,8 +51,8 @@ void main() {
   gpio_init.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &gpio_init);
 
-  kassert(W25Q64_Init(&handler, &hspi, W25Q64_SPI, CS_PORT, CS_PIN) == 0);
-  uint32_t jedec_id = W25Q64_ReadJEDEC_ID(&handler);
+  kassert(pW25Q64_Init(&handler, &hspi, W25Q64_SPI, CS_PORT, CS_PIN) == 0);
+  uint32_t jedec_id = pW25Q64_Read_JEDEC_ID(&handler);
   kassert(jedec_id == W25Q64_JEDEC_ID);
 
   struct lfs_config fs_cfg = cfg;
@@ -87,8 +87,8 @@ void main() {
   // release any resources we were using
   lfs_unmount(&lfs);
 
-  pUART_SendString((uint8_t *)"Boot count: ");
-  pUart_Send_Int(boot_count);
-  pUART_SendString((uint8_t *)"\n\r");
+  pUART_Send_String((uint8_t *)"Boot count: ");
+  pUART_Send_Int(boot_count);
+  pUART_Send_String((uint8_t *)"\n\r");
   Scheduler_Start();
 }

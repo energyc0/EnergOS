@@ -8,7 +8,7 @@
 extern int main(void);
 extern void PendSV_Handler(void);
 extern void SVC_Handler(void);
-extern int pSystemClock_Config(void);
+extern int pSystem_Clock_Config(void);
 extern int pUART_Init(void);
 extern void SysTick_Handler(void);
 extern void HardFault_Handler(void);
@@ -45,15 +45,15 @@ extern uint32_t __priv_periph_start;
 extern uint32_t __priv_periph_end;
 
 static void GPIO_Init(void) {
-  GPIO_InitTypeDef GPIO_InitStruct = {0};
+  GPIO_InitTypeDef gpio_init_struct = {0};
 
   __HAL_RCC_GPIOA_CLK_ENABLE();
 
-  GPIO_InitStruct.Pin = GPIO_PIN_5;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+  gpio_init_struct.Pin = GPIO_PIN_5;
+  gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;
+  gpio_init_struct.Pull = GPIO_NOPULL;
+  gpio_init_struct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOA, &gpio_init_struct);
 }
 
 void pToggle_LED(void) { HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5); }
@@ -119,7 +119,7 @@ void Reset_Handler() {
 
   kassert(HAL_Init() == HAL_OK);
   GPIO_Init();
-  pSystemClock_Config();
+  pSystem_Clock_Config();
   pUART_Init();
   Init_MPU();
 

@@ -25,12 +25,12 @@ int Slab_Init(slab_t* slab, void* memory, uint32_t memory_size,
   // Initialize free list
   // We use the memory of objects themselves to store pointers to next free
   // objects
-  slab->free_list = (struct Slab_Header*)slab->memory;
+  slab->free_list = (struct slab_header*)slab->memory;
 
-  struct Slab_Header* current = slab->free_list;
+  struct slab_header* current = slab->free_list;
   for (uint32_t i = 1; i < slab->capacity; i++) {
-    struct Slab_Header* next =
-        (struct Slab_Header*)(slab->memory + i * slab->obj_size);
+    struct slab_header* next =
+        (struct slab_header*)(slab->memory + i * slab->obj_size);
     current->next = next;
     current = next;
   }
@@ -44,7 +44,7 @@ void* Slab_Alloc(slab_t* slab) {
   }
 
   // Take first element from free list
-  struct Slab_Header* allocated_ptr = slab->free_list;
+  struct slab_header* allocated_ptr = slab->free_list;
 
   // Head of list becomes next element
   slab->free_list = allocated_ptr->next;
@@ -66,8 +66,8 @@ int Slab_Free(slab_t* slab, void* ptr) {
   }
 
   // Add freed block to the beginning of free list
-  ((struct Slab_Header*)ptr)->next = slab->free_list;
-  slab->free_list = (struct Slab_Header*)ptr;
+  ((struct slab_header*)ptr)->next = slab->free_list;
+  slab->free_list = (struct slab_header*)ptr;
 
   slab->free_count++;
   return 1;

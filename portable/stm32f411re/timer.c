@@ -4,7 +4,7 @@
 #include "time.h"
 #include "user/syscall.h"
 
-int pSystemClock_Config(void) {
+int pSystem_Clock_Config(void) {
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
 

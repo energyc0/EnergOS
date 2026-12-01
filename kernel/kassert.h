@@ -7,13 +7,13 @@
 #define STRINGIFY(x) #x
 #define TOSTRING(x) STRINGIFY(x)
 
-#define Panic(msg)                               \
-  do {                                           \
-    pDisable_IRQ();                              \
-    pUART_SendString((const uint8_t*)"PANIC! "); \
-    pUART_SendString((const uint8_t*)msg);       \
-    pUART_SendString((const uint8_t*)"\n\r");    \
-    while (1);                                   \
+#define Panic(msg)                                \
+  do {                                            \
+    pDisable_IRQ();                               \
+    pUART_Send_String((const uint8_t*)"PANIC! "); \
+    pUART_Send_String((const uint8_t*)msg);       \
+    pUART_Send_String((const uint8_t*)"\n\r");    \
+    while (1);                                    \
   } while (0)
 
 #define kassert(expr)                                       \

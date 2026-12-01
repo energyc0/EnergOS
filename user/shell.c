@@ -75,7 +75,7 @@ static void Read_Prompt(char* buf, uint32_t size) {
   }
 }
 
-static int tokenize(char* line, char** argv, int max_args) {
+static int Tokenize(char* line, char** argv, int max_args) {
   int argc = 0;
   char* p = line;
   int in_token = 0;
@@ -95,7 +95,7 @@ static int tokenize(char* line, char** argv, int max_args) {
 }
 
 static void Parse_Prompt(struct args_for_tasks* p) {
-  p->arg.argc = tokenize(p->line, p->arg.argv, SHELL_MAX_ARGS);
+  p->arg.argc = Tokenize(p->line, p->arg.argv, SHELL_MAX_ARGS);
   if (p->arg.argc == 0) {
     Slab_Free(&shell_slab, p);
     return;

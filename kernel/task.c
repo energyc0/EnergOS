@@ -54,28 +54,28 @@ void Kernel_Print_Tasks(void) {
   for (int i = 0; i < NTASKS; i++) {
     Kernel_Mutex_Lock(&tasks[i].task_mutex);
     if (tasks[i].state != T_UNUSED) {
-      pUART_SendString((const uint8_t *)"Task name: ");
-      pUART_SendString((const uint8_t *)tasks[i].name);
-      pUART_SendString((const uint8_t *)" ,TID: ");
-      pUart_Send_Int(tasks[i].tid);
-      pUART_SendString((const uint8_t *)" , state: ");
+      pUART_Send_String((const uint8_t *)"Task name: ");
+      pUART_Send_String((const uint8_t *)tasks[i].name);
+      pUART_Send_String((const uint8_t *)" ,TID: ");
+      pUART_Send_Int(tasks[i].tid);
+      pUART_Send_String((const uint8_t *)" , state: ");
       switch (tasks[i].state) {
         case T_READY:
-          pUART_SendString((const uint8_t *)"READY");
+          pUART_Send_String((const uint8_t *)"READY");
           break;
         case T_RUNNING:
-          pUART_SendString((const uint8_t *)"RUNNING");
+          pUART_Send_String((const uint8_t *)"RUNNING");
           break;
         case T_WAITING:
-          pUART_SendString((const uint8_t *)"WAITING");
+          pUART_Send_String((const uint8_t *)"WAITING");
           break;
         case T_BLOCKED:
-          pUART_SendString((const uint8_t *)"BLOCKED");
+          pUART_Send_String((const uint8_t *)"BLOCKED");
           break;
         default:
           Panic("Undefined task state");
       }
-      pUART_SendString((const uint8_t *)"\r\n");
+      pUART_Send_String((const uint8_t *)"\r\n");
     }
     Kernel_Mutex_Unlock(&tasks[i].task_mutex);
   }

@@ -22,7 +22,7 @@ static void Sleepy_Task(void* param) {
   }
 }
 
-void printer(void* msg_and_time) {
+void Printer(void* msg_and_time) {
   if (msg_and_time) {
     uint32_t tid = Get_Tid();
     uint32_t sleepy_task_id = Create("Sleepy_Task", Sleepy_Task, 0);

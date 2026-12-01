@@ -20,50 +20,51 @@
 #define BUSY_BIT (0x01)
 
 void HAL_SPI_MspInit(SPI_HandleTypeDef *hspi) {
-  GPIO_InitTypeDef GPIO_InitStruct = {0};
+  GPIO_InitTypeDef gpio_init_struct = {0};
   if (hspi->Instance == SPI1) {
     __HAL_RCC_SPI1_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
 
-    GPIO_InitStruct.Pin = GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7;
-    GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;  // Alternate function, push-pull
-    GPIO_InitStruct.Pull = GPIO_NOPULL;
-    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-    GPIO_InitStruct.Alternate = GPIO_AF5_SPI1;  // AF number for SPI1
-    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+    gpio_init_struct.Pin = GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7;
+    gpio_init_struct.Mode = GPIO_MODE_AF_PP;  // Alternate function, push-pull
+    gpio_init_struct.Pull = GPIO_NOPULL;
+    gpio_init_struct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpio_init_struct.Alternate = GPIO_AF5_SPI1;  // AF number for SPI1
+    HAL_GPIO_Init(GPIOA, &gpio_init_struct);
   }
 }
 
-static void CS_Low(W25Q64_Handle *dev) {
+static void CS_Low(w25q64_handle_t *dev) {
   HAL_GPIO_WritePin(dev->cs_port, dev->cs_pin, GPIO_PIN_RESET);
 }
 
-static void CS_High(W25Q64_Handle *dev) {
+static void CS_High(w25q64_handle_t *dev) {
   HAL_GPIO_WritePin(dev->cs_port, dev->cs_pin, GPIO_PIN_SET);
 }
 
-static void Send(W25Q64_Handle *dev, uint8_t cmd) {
+static void Send(w25q64_handle_t *dev, uint8_t cmd) {
   HAL_SPI_Transmit(dev->hspi, &cmd, sizeof(cmd), HAL_MAX_DELAY);
 }
 
-static void Send_Addr(W25Q64_Handle *dev, uint32_t addr) {
+static void Send_Addr(w25q64_handle_t *dev, uint32_t addr) {
   uint8_t buf[3] = {(addr >> 16) & 0xFF, (addr >> 8) & 0xFF, addr & 0xFF};
   HAL_SPI_Transmit(dev->hspi, buf, sizeof(buf), HAL_MAX_DELAY);
 }
 
-static void Write_Enable(W25Q64_Handle *dev) {
+static void Write_Enable(w25q64_handle_t *dev) {
   CS_Low(dev);
   Send(dev, CMD_WRITE_ENABLE);
   CS_High(dev);
 }
 
-static void Wait_Busy(W25Q64_Handle *dev) {
-  while (W25Q64_Is_Busy(dev)) {
+static void Wait_Busy(w25q64_handle_t *dev) {
+  while (pW25Q64_Is_Busy(dev)) {
   }
 }
 
-uint32_t W25Q64_Init(W25Q64_Handle *dev, SPI_HandleTypeDef *hspi,
-                     SPI_TypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin) {
+uint32_t pW25Q64_Init(w25q64_handle_t *dev, SPI_HandleTypeDef *hspi,
+                      SPI_TypeDef *spi, GPIO_TypeDef *cs_port,
+                      uint16_t cs_pin) {
   // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
   memset(hspi, 0, sizeof(*hspi));
   // APB2 Bus - 100 MHz
@@ -91,7 +92,7 @@ uint32_t W25Q64_Init(W25Q64_Handle *dev, SPI_HandleTypeDef *hspi,
   return 0;
 }
 
-uint32_t W25Q64_ReadJEDEC_ID(W25Q64_Handle *dev) {
+uint32_t pW25Q64_Read_JEDEC_ID(w25q64_handle_t *dev) {
   uint8_t buf[4];
 
   buf[0] = CMD_JEDEC_ID;
@@ -103,8 +104,8 @@ uint32_t W25Q64_ReadJEDEC_ID(W25Q64_Handle *dev) {
   return ((uint32_t)buf[1] << 16) | ((uint32_t)buf[2] << 8) | buf[3];
 }
 
-void W25Q64_Read(W25Q64_Handle *dev, uint32_t addr, uint8_t *buf,
-                 uint32_t len) {
+void pW25Q64_Read(w25q64_handle_t *dev, uint32_t addr, uint8_t *buf,
+                  uint32_t len) {
   Wait_Busy(dev);
   CS_Low(dev);
   Send(dev, CMD_READ_DATA);
@@ -115,8 +116,8 @@ void W25Q64_Read(W25Q64_Handle *dev, uint32_t addr, uint8_t *buf,
   CS_High(dev);
 }
 
-void W25Q64_WritePage(W25Q64_Handle *dev, uint32_t addr, const uint8_t *buf,
-                      uint16_t len) {
+void pW25Q64_Write_Page(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
+                        uint16_t len) {
   if (len > 256) len = 256;
   if (len == 0) return;
 
@@ -131,15 +132,15 @@ void W25Q64_WritePage(W25Q64_Handle *dev, uint32_t addr, const uint8_t *buf,
   CS_High(dev);
 }
 
-void W25Q64_Write(W25Q64_Handle *dev, uint32_t addr, const uint8_t *buf,
-                  uint16_t len) {
+void pW25Q64_Write(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
+                   uint16_t len) {
   for (uint16_t p = 0; p < len;) {
     uint16_t size = (len - p >= PAGESIZE_BYTES) ? PAGESIZE_BYTES : (len - p);
-    W25Q64_WritePage(dev, addr + p, &buf[p], size);
+    pW25Q64_Write_Page(dev, addr + p, &buf[p], size);
     p += size;
   }
 }
-void W25Q64_EraseSector4KB(W25Q64_Handle *dev, uint32_t addr) {
+void pW25Q64_Erase_Sector_4KB(w25q64_handle_t *dev, uint32_t addr) {
   Wait_Busy(dev);
   Write_Enable(dev);
   CS_Low(dev);
@@ -149,7 +150,7 @@ void W25Q64_EraseSector4KB(W25Q64_Handle *dev, uint32_t addr) {
   CS_High(dev);
 }
 
-void W25Q64_EraseSector32KB(W25Q64_Handle *dev, uint32_t addr) {
+void pW25Q64_Erase_Sector_32KB(w25q64_handle_t *dev, uint32_t addr) {
   Wait_Busy(dev);
   Write_Enable(dev);
   CS_Low(dev);
@@ -159,7 +160,7 @@ void W25Q64_EraseSector32KB(W25Q64_Handle *dev, uint32_t addr) {
   CS_High(dev);
 }
 
-void W25Q64_EraseSector64KB(W25Q64_Handle *dev, uint32_t addr) {
+void pW25Q64_Erase_Sector_64KB(w25q64_handle_t *dev, uint32_t addr) {
   Wait_Busy(dev);
   Write_Enable(dev);
   CS_Low(dev);
@@ -169,7 +170,7 @@ void W25Q64_EraseSector64KB(W25Q64_Handle *dev, uint32_t addr) {
   CS_High(dev);
 }
 
-uint32_t W25Q64_Is_Busy(W25Q64_Handle *dev) {
+uint32_t pW25Q64_Is_Busy(w25q64_handle_t *dev) {
   uint8_t status;
   CS_Low(dev);
   Send(dev, CMD_READ_STATUS_REGISTER1);

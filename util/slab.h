@@ -8,15 +8,15 @@
 // Align memory to word boundary (4 bytes for 32-bit MCUs)
 #define SLAB_ALIGN(size) (((size) + sizeof(void*) - 1) & ~(sizeof(void*) - 1))
 
-struct Slab_Header {
-  struct Slab_Header* next;
+struct slab_header {
+  struct slab_header* next;
 };
 
-typedef struct Slab {
+typedef struct slab {
   uint32_t obj_size;    // Actual size of one object (with alignment)
   uint32_t capacity;    // Total number of objects in this slab
   uint32_t free_count;  // Current number of free objects
-  struct Slab_Header*
+  struct slab_header*
       free_list;    // Pointer to first free object (head of free list)
   uint8_t* memory;  // Start of memory region allocated for this slab
 } slab_t;

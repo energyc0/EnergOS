@@ -3,6 +3,7 @@ syscall.c
 task.c
 uart_queue.c
 sync.c
+fd.c
 )
 
 # use "-Wl,--orphan-handling=warn" to warn about orphan sections,

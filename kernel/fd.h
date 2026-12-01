@@ -13,7 +13,13 @@
 #define FD_STDOUT 1
 #define FD_STDERR 2
 
-enum fd_type { FD_TYPE_UNUSED, FD_TYPE_UART, FD_TYPE_FILE };
+enum fd_type {
+  FD_TYPE_UART_QUEUE,   // Messages to uart are placed to a queue, all special
+                        // characters as '\n' are translated into \r\n.
+  FD_TYPE_UART_DIRECT,  // Messages are sent directly to uart, all special
+                        // characters as '\n' are not translated into \r\n.
+  FD_TYPE_FILE
+};
 
 enum fd_entry_flags {
   FDFL_USED = (1 << 0),
@@ -33,8 +39,7 @@ void Init_Fd_Table(void);
 
 // Try to allocate a file descriptor.
 // Returns the fd number on success, -1 on failure.
-int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags,
-             const struct fd_ops* ops, void* context);
+int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags, void* context);
 
 // Read from a file descriptor (wrapper function).
 // Return the number of bytes read, or -1 on failure (invalid descriptor).

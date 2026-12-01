@@ -18,7 +18,8 @@ __attribute__((section(".user_data"))) static _Atomic uint32_t tx_head;
 __attribute__((section(".user_data"))) static _Atomic uint32_t tx_tail;
 __attribute__((section(".user_data"))) static mutex_t tx_producer_mutex =
     MUTEX_INIT();
-static mutex_t tx_hardware_mutex = MUTEX_INIT();
+__attribute__((section(".user_data"))) static mutex_t tx_hardware_mutex =
+    MUTEX_INIT();
 
 __attribute__((section(".user_text"))) static uint32_t Queue_Next(
     uint32_t index) {
@@ -84,7 +85,8 @@ void Uart_Queue_Init(void) {
   kassert(Task_Create("UART_Queue", Uart_Queue_Task, 0, T_KERNEL) != 0);
 }
 
-uint32_t Uart_Queue_Write_Buffer(const void* data, uint32_t len) {
+__attribute__((section(".user_text"))) uint32_t
+Uart_Queue_Write_Buffer(const void* data, uint32_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
 
   const uint8_t* bytes = data;

@@ -10,6 +10,8 @@
 #include "portable/uart.h"
 #include "sync.h"
 
+#define BUFLEN(buf) (sizeof(buf) / sizeof(buf[0]))
+
 struct fd_entry {
   uint32_t owner_tid;
   enum fd_type type;
@@ -41,20 +43,27 @@ static uint32_t Uart_Write(void* context, const void* buf, uint32_t len) {
   return Uart_Queue_Write_Buffer(buf, len);
 }
 
-static uint32_t Uart_Stderr_Write(void* context, const void* buf,
-                                  uint32_t len) {
+static uint32_t Uart_Write_Dir(void* context, const void* buf, uint32_t len) {
   (void)context;
   return Uart_Write_Direct(buf, len);
 }
 
-static const struct fd_ops uart_ops = {
+static const struct fd_ops uart_que_ops = {
     .read = Uart_Read,
     .write = Uart_Write,
 };
 
-static const struct fd_ops uart_stderr_ops = {
-    .read = 0,
-    .write = Uart_Stderr_Write,
+static const struct fd_ops uart_dir_ops = {
+    .read = Uart_Read,
+    .write = Uart_Write_Dir,
+};
+
+static const struct fd_ops file_ops = {};
+
+static const struct fd_ops* fd_type_ops[] = {
+    [FD_TYPE_UART_QUEUE] = &uart_que_ops,
+    [FD_TYPE_UART_DIRECT] = &uart_dir_ops,
+    [FD_TYPE_FILE] = &file_ops,
 };
 
 void Init_Fd_Table(void) {
@@ -62,26 +71,25 @@ void Init_Fd_Table(void) {
           "Not enough file descriptors to allocate standard streams.");
 
   global_fds[FD_STDIN] = (struct fd_entry){
-      .type = FD_TYPE_UART,
-      .ops = &uart_ops,
+      .type = FD_TYPE_UART_QUEUE,
+      .ops = &uart_que_ops,
       .flags = FDFL_USED | FDFL_GLOBAL | FDFL_READABLE,
   };
   global_fds[FD_STDOUT] = (struct fd_entry){
-      .type = FD_TYPE_UART,
-      .ops = &uart_ops,
+      .type = FD_TYPE_UART_QUEUE,
+      .ops = &uart_que_ops,
       .flags = FDFL_USED | FDFL_GLOBAL | FDFL_WRITABLE,
   };
   global_fds[FD_STDERR] = (struct fd_entry){
-      .type = FD_TYPE_UART,
-      .ops = &uart_stderr_ops,
+      .type = FD_TYPE_UART_DIRECT,
+      .ops = &uart_que_ops,
       .flags = FDFL_USED | FDFL_GLOBAL | FDFL_WRITABLE,
   };
 }
 
-int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags,
-             const struct fd_ops* ops, void* context) {
+int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags, void* context) {
   task_t* task = Get_Current_Task();
-  if (task == 0 || type == FD_TYPE_UNUSED || ops == 0) return -1;
+  if (task == 0 || type >= BUFLEN(fd_type_ops)) return -1;
   if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
 
   int fd = -1;
@@ -90,7 +98,7 @@ int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags,
     if (!Is_Used_Fd(ent)) {
       ent->owner_tid = task->tid;
       ent->type = type;
-      ent->ops = ops;
+      ent->ops = fd_type_ops[type];
       ent->flags = flags | FDFL_USED;
       ent->context = context;
       fd = (int)i;

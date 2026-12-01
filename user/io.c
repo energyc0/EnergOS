@@ -1,24 +1,28 @@
 #include <stdint.h>
 
-#include "kernel/uart_queue.h"
+#include "kernel/fd.h"
 #include "syscall.h"
+#include "util/string.h"
 #include "util/util.h"
 
 static uint32_t Read_Char_Internal(char* c) {
   if (c == 0) return 0;
-  while (!Read(c, 1)) Yield();
+  while (!Read(FD_STDIN, c, 1)) Yield();
   return 1;
 }
 
-uint32_t Write_Str(const char* s) { return Uart_Queue_Write(s); }
+uint32_t Write_Str(const char* s) {
+  if (s == 0) return 0;
+  return Write(FD_STDOUT, s, strlen(s));
+}
 
 uint32_t Write_Int(int32_t n) {
   char buf[12];
   itoa(n, buf, sizeof(buf));
-  return Uart_Queue_Write(buf);
+  return Write(FD_STDOUT, buf, strlen(buf));
 }
 
-uint32_t Write_Char(char c) { return Uart_Queue_Write_Char(c); }
+uint32_t Write_Char(char c) { return Write(FD_STDOUT, &c, 1); }
 
 uint32_t Read_Char(char* c) { return Read_Char_Internal(c); }
 
@@ -35,10 +39,12 @@ uint32_t Read_Str(char* buf, uint32_t size) {
   return ret;
 }
 
-uint32_t Read_Buf(uint8_t* buf, uint32_t size) { return Read(buf, size); }
+uint32_t Read_Buf(uint8_t* buf, uint32_t size) {
+  return Read(FD_STDIN, buf, size);
+}
 
 uint32_t Write_Hex(uint32_t v) {
   char buf[11];
   itox(v, buf, sizeof(buf));
-  return Uart_Queue_Write(buf);
+  return Write(FD_STDOUT, buf, strlen(buf));
 }

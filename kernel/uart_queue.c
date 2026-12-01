@@ -18,6 +18,7 @@ __attribute__((section(".user_data"))) static _Atomic uint32_t tx_head;
 __attribute__((section(".user_data"))) static _Atomic uint32_t tx_tail;
 __attribute__((section(".user_data"))) static mutex_t tx_producer_mutex =
     MUTEX_INIT();
+static mutex_t tx_hardware_mutex = MUTEX_INIT();
 
 __attribute__((section(".user_text"))) static uint32_t Queue_Next(
     uint32_t index) {
@@ -38,7 +39,7 @@ __attribute__((section(".user_text"))) static void Queue_Write_Byte(
   }
 }
 
-static int Queue_Peek_Byte(uint8_t *byte) {
+static int Queue_Peek_Byte(uint8_t* byte) {
   uint32_t head = atomic_load_explicit(&tx_head, memory_order_relaxed);
   if (head == atomic_load_explicit(&tx_tail, memory_order_acquire)) return 0;
   *byte = tx_queue[head];
@@ -58,7 +59,7 @@ __attribute__((section(".user_text"))) static uint32_t Queue_Character(char c) {
 }
 
 // Priviliged task
-static void Uart_Queue_Task(void *param) {
+static void Uart_Queue_Task(void* param) {
   (void)param;
 
   while (1) {
@@ -68,7 +69,10 @@ static void Uart_Queue_Task(void *param) {
       continue;
     }
 
-    if (pUART_SendByte(byte) == 1) {
+    Kernel_Mutex_Lock(&tx_hardware_mutex);
+    uint32_t sent = pUART_SendByte(byte);
+    Kernel_Mutex_Unlock(&tx_hardware_mutex);
+    if (sent == 1) {
       Queue_Consume_Byte();
     } else {
       pPend_Task_Switch();
@@ -80,8 +84,43 @@ void Uart_Queue_Init(void) {
   kassert(Task_Create("UART_Queue", Uart_Queue_Task, 0, T_KERNEL) != 0);
 }
 
+uint32_t Uart_Queue_Write_Buffer(const void* data, uint32_t len) {
+  if ((data == 0 && len != 0) || len == 0) return 0;
+
+  const uint8_t* bytes = data;
+  if (Kernel_Mutex_Lock(&tx_producer_mutex) != S_SUCCESS) return 0;
+
+  uint32_t written = 0;
+  for (; written < len; written++) {
+    uint32_t head = atomic_load_explicit(&tx_head, memory_order_acquire);
+    uint32_t tail = atomic_load_explicit(&tx_tail, memory_order_relaxed);
+    uint32_t used = (tail + UART_QUEUE_SIZE - head) % UART_QUEUE_SIZE;
+    uint32_t required = bytes[written] == '\n'   ? 2u
+                        : bytes[written] == '\r' ? 0u
+                                                 : 1u;
+    if (required > UART_QUEUE_SIZE - 1u - used) {
+      Yield();
+      continue;
+    };
+
+    Queue_Character((char)bytes[written]);
+  }
+
+  Kernel_Mutex_Unlock(&tx_producer_mutex);
+  return written;
+}
+
+uint32_t Uart_Write_Direct(const void* data, uint32_t len) {
+  if ((data == 0 && len != 0) || len == 0) return 0;
+  if (Kernel_Mutex_Lock(&tx_hardware_mutex) != S_SUCCESS) return 0;
+
+  uint32_t written = pUart_Send(data, len);
+  Kernel_Mutex_Unlock(&tx_hardware_mutex);
+  return written == UINT32_MAX ? 0 : written;
+}
+
 __attribute__((section(".user_text"))) uint32_t
-Uart_Queue_Write(const char *str) {
+Uart_Queue_Write(const char* str) {
   if (str == 0) return 0;
 
   uint32_t amount = 0;

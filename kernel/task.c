@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "kassert.h"
+#include "kernel/fd.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
 #include "portable/kernel_config.h"
@@ -175,6 +176,7 @@ void Scheduler_Switch(void) {
 }
 
 void Scheduler_Start(void) {
+  Init_Fd_Table();
   Task_Create("Idle_Task", Idle_Task, 0, T_KERNEL);
   Task_Create("Alarm_Task", Alarm_Task, 0, T_KERNEL);
   Uart_Queue_Init();

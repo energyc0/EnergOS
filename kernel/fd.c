@@ -1,74 +1,149 @@
 #include "fd.h"
+
+#include <stdint.h>
+
+#include "kernel/kassert.h"
 #include "kernel/task.h"
 #include "kernel/typedefs.h"
+#include "kernel/uart_queue.h"
 #include "kernel_config.h"
-#include "string.h"
+#include "portable/uart.h"
 #include "sync.h"
-#include "user/syscall.h"
 
 struct fd_entry {
   uint32_t owner_tid;
   enum fd_type type;
-  struct fd_ops* ops;
+  const struct fd_ops* ops;
   enum fd_entry_flags flags;
   void* context;
-  mutex_t lock;
 };
 
-struct fd_entry global_fds[FD_NUM];
+static struct fd_entry global_fds[FD_NUM];
+static mutex_t fd_table_mutex = MUTEX_INIT();
 
-static int Is_Used_Fd(struct fd_entry* ent) {
-  return (ent->flags & FDFL_USED) > 0;
+static int Is_Used_Fd(const struct fd_entry* ent) {
+  return (ent->flags & FDFL_USED) != 0;
 }
 
-// Return valid fd for the given index or return NULL.
-static struct fd_entry* Get_Used_Fd(int fd) {
-  if (fd >= 0 && fd < FD_NUM && Is_Used_Fd(&global_fds[fd])) {
-    return &global_fds[fd];
-  }
-  return 0;
+static uint32_t Uart_Read(void* context, void* buf, uint32_t len) {
+  (void)context;
+  static mutex_t uart_rx_mutex = MUTEX_INIT();
+  if (buf == 0 || len == 0) return 0;
+
+  Kernel_Mutex_Lock(&uart_rx_mutex);
+  uint32_t result = pUART_Receive(buf, len, 0);
+  Kernel_Mutex_Unlock(&uart_rx_mutex);
+  return result;
 }
 
-int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags, struct fd_ops* ops,
-             void* context) {
+static uint32_t Uart_Write(void* context, const void* buf, uint32_t len) {
+  (void)context;
+  return Uart_Queue_Write_Buffer(buf, len);
+}
+
+static uint32_t Uart_Stderr_Write(void* context, const void* buf,
+                                  uint32_t len) {
+  (void)context;
+  return Uart_Write_Direct(buf, len);
+}
+
+static const struct fd_ops uart_ops = {
+    .read = Uart_Read,
+    .write = Uart_Write,
+};
+
+static const struct fd_ops uart_stderr_ops = {
+    .read = 0,
+    .write = Uart_Stderr_Write,
+};
+
+void Init_Fd_Table(void) {
+  kassert(FD_NUM > FD_STDERR &&
+          "Not enough file descriptors to allocate standard streams.");
+
+  global_fds[FD_STDIN] = (struct fd_entry){
+      .type = FD_TYPE_UART,
+      .ops = &uart_ops,
+      .flags = FDFL_USED | FDFL_GLOBAL | FDFL_READABLE,
+  };
+  global_fds[FD_STDOUT] = (struct fd_entry){
+      .type = FD_TYPE_UART,
+      .ops = &uart_ops,
+      .flags = FDFL_USED | FDFL_GLOBAL | FDFL_WRITABLE,
+  };
+  global_fds[FD_STDERR] = (struct fd_entry){
+      .type = FD_TYPE_UART,
+      .ops = &uart_stderr_ops,
+      .flags = FDFL_USED | FDFL_GLOBAL | FDFL_WRITABLE,
+  };
+}
+
+int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags,
+             const struct fd_ops* ops, void* context) {
+  task_t* task = Get_Current_Task();
+  if (task == 0 || type == FD_TYPE_UNUSED || ops == 0) return -1;
+  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
+
+  int fd = -1;
   for (uint32_t i = 0; i < FD_NUM; i++) {
-    if (!Is_Used_Fd(&global_fds[i])) {
-      struct fd_entry* ent = &global_fds[i];
-      ent->owner_tid = Get_Current_Task()->tid;
+    struct fd_entry* ent = &global_fds[i];
+    if (!Is_Used_Fd(ent)) {
+      ent->owner_tid = task->tid;
       ent->type = type;
-      ent->flags = flags;
       ent->ops = ops;
+      ent->flags = flags | FDFL_USED;
       ent->context = context;
-      memset(&ent->lock, 0, sizeof(ent->lock));
-      return i;
+      fd = (int)i;
+      break;
     }
   }
-  return -1;
+
+  Kernel_Mutex_Unlock(&fd_table_mutex);
+  return fd;
 }
 
-int Free_Fd(int fd) {
-  struct fd_entry* ent = Get_Used_Fd(fd);
-  if (ent) {
-    ent->flags = (ent->flags & ~FDFL_USED);
-    return 0;
-  }
-  return -1;
+static struct fd_entry* Get_Fd(int fd, enum fd_entry_flags access) {
+  task_t* task = Get_Current_Task();
+  if (fd < 0 || fd >= FD_NUM || task == 0) return 0;
+  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return 0;
+
+  const struct fd_entry* ent = &global_fds[fd];
+  int valid = Is_Used_Fd(ent) && (ent->flags & access) != 0 &&
+              ((ent->flags & FDFL_GLOBAL) || ent->owner_tid == task->tid) &&
+              ent->ops != 0;
+  struct fd_entry* result = valid ? &global_fds[fd] : 0;
+
+  Kernel_Mutex_Unlock(&fd_table_mutex);
+  return result;
 }
 
 uint32_t Read_Fd(int fd, void* buf, uint32_t len) {
-  struct fd_entry* ent = Get_Used_Fd(fd);
-  if (!ent || (ent->flags & FDFL_READABLE) == 0) return -1;
-  if ((ent->flags & FDFL_GLOBAL) || ent->owner_tid == Get_Current_Task()->tid) {
-    return ent->ops->read(ent->context, buf, len);
-  }
-  return -1;
+  struct fd_entry* ent = Get_Fd(fd, FDFL_READABLE);
+  if ((buf == 0 && len != 0) || ent == 0 || ent->ops->read == 0)
+    return UINT32_MAX;
+  return ent->ops->read(ent->context, buf, len);
 }
 
-uint32_t Write_Fd(int fd, void* buf, uint32_t len) {
-  struct fd_entry* ent = Get_Used_Fd(fd);
-  if (!ent || (ent->flags & FDFL_WRITABLE) == 0) return -1;
-  if ((ent->flags & FDFL_GLOBAL) || ent->owner_tid == Get_Current_Task()->tid) {
-    return ent->ops->write(ent->context, buf, len);
+uint32_t Write_Fd(int fd, const void* buf, uint32_t len) {
+  struct fd_entry* ent = Get_Fd(fd, FDFL_WRITABLE);
+  if ((buf == 0 && len != 0) || ent == 0 || ent->ops->write == 0)
+    return UINT32_MAX;
+  return ent->ops->write(ent->context, buf, len);
+}
+
+int Free_Fd(int fd) {
+  task_t* task = Get_Current_Task();
+  if (fd < 0 || fd >= FD_NUM || task == 0) return -1;
+  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
+
+  struct fd_entry* ent = &global_fds[fd];
+  int result = -1;
+  if (Is_Used_Fd(ent) &&
+      (ent->owner_tid == task->tid || (ent->flags & FDFL_GLOBAL)) == 0) {
+    ent->flags = (ent->flags & ~FDFL_USED);
+    result = 0;
   }
-  return -1;
+
+  Kernel_Mutex_Unlock(&fd_table_mutex);
+  return result;
 }

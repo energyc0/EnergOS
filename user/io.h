@@ -7,15 +7,14 @@
  */
 #include <stdint.h>
 
-// Queue a string for UART transmission, returns the number of bytes queued
+// Write a string to stdout; returns the number of input bytes accepted.
 uint32_t Write_Str(const char* s);
-// Queue a single character for UART transmission, returns the number of bytes
-// queued
+// Write a single character to stdout; returns the number of bytes accepted.
 uint32_t Write_Char(char c);
-// Queue an integer for UART transmission, returns the number of bytes queued
+// Write an integer to stdout; returns the number of bytes accepted.
 uint32_t Write_Int(int32_t n);
 // Write a hexadecimal representation of an integer to UART, returns the number
-// of bytes queued
+// of input bytes accepted.
 uint32_t Write_Hex(uint32_t v);
 
 // Read a single byte from UART with blocking,

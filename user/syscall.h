@@ -32,9 +32,11 @@ uint32_t Wakeup(uint32_t tid);
 // Returns the task ID of the terminated task, or 0 if the task ID is invalid.
 uint32_t Wait(uint32_t tid);
 
-// Read up to n bytes from UART into buf; returns the count read, possibly
-// fewer than n if the receive times out.
-uint32_t Read(void *buf, uint32_t n);
+// Read up to len bytes from fd into buf; returns the count read.
+uint32_t Read(int fd, void *buf, uint32_t len);
+
+// Write up to len bytes from buf to fd; returns the count written.
+uint32_t Write(int fd, const void *buf, uint32_t len);
 
 // Use system call to use HAL functions.
 uint32_t Get_Tick();

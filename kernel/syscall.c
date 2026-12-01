@@ -3,20 +3,18 @@
 #include <stdint.h>
 
 #include "kassert.h"
+#include "kernel/fd.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
 #include "portable/kernel_config.h"
 #include "portable/scheduler.h"
 #include "portable/time.h"
-#include "portable/uart.h"
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
 
 extern mutex_t tasks_mutex;
 extern task_t tasks[NTASKS];
-
-static mutex_t read_mutex = MUTEX_INIT();
 
 // Syscall for pJump_First_Task()
 void Jump_First_Task(void) { pSystem_Call(SYSCALL_JUMP_FIRST_TASK); }
@@ -83,11 +81,8 @@ static uint32_t Syscall_Wait(uint32_t tid) {
   return result;
 }
 
-static uint32_t Syscall_Read(uint8_t *buf, uint32_t n) {
-  Kernel_Mutex_Lock(&read_mutex);
-  uint32_t res = pUART_Receive(buf, n, 0);
-  Kernel_Mutex_Unlock(&read_mutex);
-  return res;
+static uint32_t Syscall_Read(int fd, void *buf, uint32_t len) {
+  return Read_Fd(fd, buf, len);
 }
 
 static uint32_t Syscall_Get_Tid() {
@@ -95,6 +90,10 @@ static uint32_t Syscall_Get_Tid() {
   uint32_t tid = Get_Current_Task()->tid;
   pIRQ_Restore(irq_state);
   return tid;
+}
+
+static uint32_t Syscall_Write(int fd, const void *buf, uint32_t len) {
+  return Write_Fd(fd, buf, len);
 }
 
 void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
@@ -134,7 +133,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       Kernel_Print_Tasks();
       break;
     case SYSCALL_READ:
-      *ret = Syscall_Read((uint8_t *)arg0, arg1);
+      *ret = Syscall_Read((int)arg0, (void *)arg1, (uint32_t)arg2);
       break;
     case SYSCALL_WAIT:
       *ret = Syscall_Wait((uint32_t)arg0);
@@ -150,6 +149,9 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       break;
     case SYSCALL_GET_TID:
       *ret = Syscall_Get_Tid();
+      break;
+    case SYSCALL_WRITE:
+      *ret = Syscall_Write((int)arg0, (const void *)arg1, (uint32_t)arg2);
       break;
     default:
       Panic("Undefined syscall number");

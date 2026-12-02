@@ -19,16 +19,22 @@ enum task_privilege { T_USER, T_KERNEL };
 // The first member of the struct task is the stack pointer,
 // so we can cast a task_t* to a uint32_t* and get the stack pointer
 typedef struct task {
+  // Private members of the task_t struct.
+  // These should only be accessed by the task itself or the kernel.
   uint32_t *sp;
   enum task_privilege privilege;
   void (*entry)(void *param);
-  uint32_t tid;
   const char *name;
+
+  // Public memebers of the task_t struct.
+  // These can be accessed by other tasks
+  // so to access them need to lock task_mutex or disable interrupts.
   enum task_state state;
   mutex_t task_mutex;    // Mutex to access task data
   uint32_t wakeup_time;  // Time when the task should wake up, in milliseconds
   list_t wait_node;
   uint32_t wait_mask;
+  uint32_t tid;
 } task_t;
 
 // Kernel-only constructor. Unprivileged callers should use Create(), which

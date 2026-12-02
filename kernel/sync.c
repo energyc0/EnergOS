@@ -122,6 +122,7 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
     pIRQ_Restore(irq_state);
     return S_REENTER;
   }
+
   if (impl->owner == 0) {
     impl->owner = task;
     GET_EVENT_IMPL(&impl->event)->flags &= ~EVENT_AVAILABLE;

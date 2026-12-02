@@ -43,12 +43,11 @@ static void Alarm_Task(void *param) {
     Kernel_Mutex_Lock(&tasks_mutex);
     for (uint32_t i = 0; i < NTASKS; i++) {
       task_t *task = &tasks[i];
-      if (task->state == T_UNUSED) continue;
-      Kernel_Mutex_Lock(&task->task_mutex);
+      uint32_t irq_state = pIRQ_Save();
       if (task->state == T_WAITING && task->wakeup_time < pGet_Tick()) {
         task->state = T_READY;
       }
-      Kernel_Mutex_Unlock(&task->task_mutex);
+      pIRQ_Restore(irq_state);
     }
     Kernel_Mutex_Unlock(&tasks_mutex);
     pPend_Task_Switch();
@@ -136,12 +135,9 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
   }
 
   *task = (task_t){0};
-  task->task_mutex = (mutex_t)MUTEX_INIT();
-  Kernel_Mutex_Lock(&task->task_mutex);
   Init_Task(task, task_start_id++, name, entry, param, privilege);
   task_count++;
   uint32_t ret = task->tid;
-  Kernel_Mutex_Unlock(&task->task_mutex);
   Kernel_Mutex_Unlock(&tasks_mutex);
   return ret;
 }
@@ -167,8 +163,7 @@ void Scheduler_Switch(void) {
   }
 
   task_t *previous_task = current_task;
-  uint32_t start =
-      current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
+  uint32_t start = current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
   for (uint32_t i = 0; i < NTASKS; i++) {
     uint32_t idx = (start + i) % NTASKS;
     if (tasks[idx].state == T_UNUSED) continue;

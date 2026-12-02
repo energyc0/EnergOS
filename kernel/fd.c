@@ -7,6 +7,7 @@
 #include "kernel/typedefs.h"
 #include "kernel/uart_queue.h"
 #include "kernel_config.h"
+#include "fs.h"
 #include "portable/uart.h"
 #include "sync.h"
 
@@ -16,7 +17,7 @@ struct fd_entry {
   uint32_t owner_tid;
   enum fd_type type;
   const struct fd_ops* ops;
-  enum fd_entry_flags flags;
+  fd_entry_flags flags;
   void* context;
 };
 
@@ -48,6 +49,14 @@ static uint32_t Uart_Write_Dir(void* context, const void* buf, uint32_t len) {
   return Uart_Write_Direct(buf, len);
 }
 
+static uint32_t File_Read(void* context, void* buf, uint32_t len) {
+  return (uint32_t)FS_Read(context, buf, len);
+}
+
+static uint32_t File_Write(void* context, const void* buf, uint32_t len) {
+  return (uint32_t)FS_Write(context, buf, len);
+}
+
 static const struct fd_ops uart_que_ops = {
     .read = Uart_Read,
     .write = Uart_Write,
@@ -58,7 +67,10 @@ static const struct fd_ops uart_dir_ops = {
     .write = Uart_Write_Dir,
 };
 
-static const struct fd_ops file_ops = {};
+static const struct fd_ops file_ops = {
+    .read = File_Read,
+    .write = File_Write,
+};
 
 static const struct fd_ops* fd_type_ops[] = {
     [FD_TYPE_UART_QUEUE] = &uart_que_ops,
@@ -87,7 +99,7 @@ void Init_Fd_Table(void) {
   };
 }
 
-int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags, void* context) {
+int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context) {
   task_t* task = Get_Current_Task();
   if (task == 0 || type >= BUFLEN(fd_type_ops)) return -1;
   if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
@@ -110,13 +122,13 @@ int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags, void* context) {
   return fd;
 }
 
-static struct fd_entry* Get_Fd(int fd, enum fd_entry_flags access) {
+static struct fd_entry* Get_Fd(int fd, fd_entry_flags access) {
   task_t* task = Get_Current_Task();
   if (fd < 0 || fd >= FD_NUM || task == 0) return 0;
   if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return 0;
 
   const struct fd_entry* ent = &global_fds[fd];
-  int valid = Is_Used_Fd(ent) && (ent->flags & access) != 0 &&
+  int valid = Is_Used_Fd(ent) && (ent->flags & access) == access &&
               ((ent->flags & FDFL_GLOBAL) || ent->owner_tid == task->tid) &&
               ent->ops != 0;
   struct fd_entry* result = valid ? &global_fds[fd] : 0;
@@ -147,11 +159,21 @@ int Free_Fd(int fd) {
   struct fd_entry* ent = &global_fds[fd];
   int result = -1;
   if (Is_Used_Fd(ent) &&
-      (ent->owner_tid == task->tid || (ent->flags & FDFL_GLOBAL)) == 0) {
+      (ent->owner_tid == task->tid || (ent->flags & FDFL_GLOBAL))) {
     ent->flags = (ent->flags & ~FDFL_USED);
     result = 0;
   }
 
   Kernel_Mutex_Unlock(&fd_table_mutex);
   return result;
+}
+
+void* Get_Context_Fd(int fd) {
+  struct fd_entry* ent = Get_Fd(fd, 0);
+  return ent == 0 ? 0 : ent->context;
+}
+
+enum fd_type Get_Type_Fd(int fd) {
+  struct fd_entry* ent = Get_Fd(fd, 0);
+  return ent == 0 ? 0 : ent->type;
 }

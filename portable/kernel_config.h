@@ -20,4 +20,6 @@
 // External memory
 #define W25Q64
 
+#define LFS_OPEN_FILE_BUF_SIZE 512
+
 #endif

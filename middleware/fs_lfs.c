@@ -1,0 +1,70 @@
+#include "fs.h"
+#include <stdint.h>
+
+#include "third_party/LittleFS/lfs.h"
+#include "lfs_middleware.h"
+#include "portable/kernel_config.h"
+#include "slab.h"
+
+struct fs_file {
+  lfs_file_t impl;
+  char buf[LFS_OPEN_FILE_BUF_SIZE];
+};
+
+static struct fs_file fs_files[FD_NUM];
+
+static slab_t files_slab;
+
+static lfs_t lfs;
+static struct lfs_config lfs_config;
+
+int FS_Init(void) {
+  int err = LFS_Mid_Init(&lfs_config);
+  if (err != 0) return err;
+
+  err = lfs_mount(&lfs, &lfs_config);
+
+  // reformat if we can't mount the filesystem
+  // this should only happen on the first boot
+  if (err) {
+    err = lfs_format(&lfs, &lfs_config);
+    if (err) return err;
+    err = lfs_mount(&lfs, &lfs_config);
+  }
+
+  err = Slab_Init(&files_slab, fs_files, sizeof(fs_files), sizeof(fs_files[0]));
+
+  return err;
+}
+
+struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
+  struct fs_file *file = Slab_Alloc(&files_slab);
+  if (file == 0) return 0;
+  struct lfs_file_config file_cfg = {.buffer = file->buf};
+  if (lfs_file_opencfg(&lfs, &file->impl, path, flags, &file_cfg) < 0) {
+    Slab_Free(&files_slab, file);
+    return 0;
+  }
+  return file;
+}
+
+int FS_Close(struct fs_file *file) {
+  int err = lfs_file_close(&lfs, &file->impl);
+  if (err != 0) return err;
+  return Slab_Free(&files_slab, file) ? 0 : -1;
+}
+
+int FS_Read(struct fs_file *file, void *buf, uint32_t len) {
+  return lfs_file_read(&lfs, &file->impl, buf, len);
+}
+
+int FS_Write(struct fs_file *file, const void *buf, uint32_t len) {
+  return lfs_file_write(&lfs, &file->impl, buf, len);
+}
+
+int FS_Sync(struct fs_file *file) { return lfs_file_sync(&lfs, &file->impl); }
+
+off_t FS_Seek(struct fs_file *file, off_t offset, enum seek_mode whence) {
+  // whence has the same values as whence in lfs
+  return lfs_file_seek(&lfs, &file->impl, offset, whence);
+}

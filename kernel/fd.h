@@ -14,20 +14,22 @@
 #define FD_STDERR 2
 
 enum fd_type {
-  FD_TYPE_UART_QUEUE,   // Messages to uart are placed to a queue, all special
-                        // characters as '\n' are translated into \r\n.
-  FD_TYPE_UART_DIRECT,  // Messages are sent directly to uart, all special
-                        // characters as '\n' are not translated into \r\n.
-  FD_TYPE_FILE
+  FD_TYPE_INVALID = 0,  // Invalid file descriptor type
+  FD_TYPE_UART_QUEUE =
+      1,  // Messages to uart are placed to a queue, all special
+          // characters as '\n' are translated into \r\n.
+  FD_TYPE_UART_DIRECT = 2,  // Messages are sent directly to uart, all special
+                            // characters as '\n' are not translated into \r\n.
+  FD_TYPE_FILE = 3
 };
 
-enum fd_entry_flags {
-  FDFL_USED = (1 << 0),
-  FDFL_READABLE = (1 << 1),
-  FDFL_WRITABLE = (1 << 2),
-  FDFL_GLOBAL =
-      (1 << 3),  // File descriptor can be used by any task, not just the owner.
-};
+typedef uint32_t fd_entry_flags;
+
+#define FDFL_USED (1 << 0)
+#define FDFL_READABLE (1 << 1)
+#define FDFL_WRITABLE (1 << 2)
+#define FDFL_GLOBAL \
+  (1 << 3)  // File descriptor can be used by any task, not just the owner.;
 
 struct fd_ops {
   uint32_t (*read)(void* context, void* buf, uint32_t len);
@@ -38,8 +40,9 @@ struct fd_ops {
 void Init_Fd_Table(void);
 
 // Try to allocate a file descriptor.
+// init_fd is a function that passed to initialize the file descriptor internals
 // Returns the fd number on success, -1 on failure.
-int Alloc_Fd(enum fd_type type, enum fd_entry_flags flags, void* context);
+int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context);
 
 // Read from a file descriptor (wrapper function).
 // Return the number of bytes read, or -1 on failure (invalid descriptor).
@@ -52,5 +55,12 @@ uint32_t Write_Fd(int fd, const void* buf, uint32_t len);
 // Free a file descriptor.
 // Returns 0 on success, -1 on failure (invalid descriptor).
 int Free_Fd(int fd);
+
+// Get assigned context of the given file descriptor.
+// Return NULL on invalid file descriptor.
+void* Get_Context_Fd(int fd);
+
+// Get type of the given fd, return 0 on invalid file descriptor.
+enum fd_type Get_Type_Fd(int fd);
 
 #endif

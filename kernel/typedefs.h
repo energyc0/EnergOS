@@ -46,4 +46,24 @@ typedef struct task_args {
   char* argv[SHELL_MAX_ARGS];
 } task_args_t;
 
+#define FS_O_READ 0x0001    // Open a file as read only
+#define FS_O_WRITE 0x0002   // Open a file as write only
+#define FS_O_RDWR 0x0003    // Open a file as read and write
+#define FS_O_CREAT 0x0100   // Create a file if it does not exist
+#define FS_O_EXCL 0x0200    // Fail if a file already exists
+#define FS_O_TRUNC 0x0400   // Truncate the existing file to zero size
+#define FS_O_APPEND 0x0800  // Move to end of file on every write
+
+typedef uint32_t fs_open_flags;
+
+enum seek_mode {
+  FS_SEEK_SET,  // The file offset is set to offset bytes.
+  FS_SEEK_CUR,  // The file offset is set to its current location plus offset
+                // bytes.
+  FS_SEEK_END,  // The file offset is set to the size of the file plus offset
+                // bytes.
+};
+
+typedef int32_t off_t;
+
 #endif

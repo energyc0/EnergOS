@@ -2,6 +2,7 @@
 #define SYSCALL_H
 
 #include <stdint.h>
+#include "kernel/typedefs.h"
 
 /* All the syscalls return 0 on failure */
 
@@ -37,6 +38,20 @@ uint32_t Read(int fd, void *buf, uint32_t len);
 
 // Write up to len bytes from buf to fd; returns the count written.
 uint32_t Write(int fd, const void *buf, uint32_t len);
+
+// Close the given file descriptor.
+// Return 0 on success, negative value on failure.
+uint32_t Close(int fd);
+
+// Open the given file with the given flags.
+// Return file descriptor on success, negative value on failure.
+uint32_t Open(const char *path, fs_open_flags flags);
+
+// Change the position of the file
+//
+// The change in position is determined by the offset and whence flag.
+// Returns the new position of the file, or a negative error code on failure.
+off_t Seek(int fd, off_t offset, enum seek_mode whence);
 
 // Use system call to use HAL functions.
 uint32_t Get_Tick();

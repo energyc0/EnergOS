@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "fs.h"
 #include "kassert.h"
 #include "kernel/fd.h"
 #include "kernel/typedefs.h"
@@ -96,6 +97,36 @@ static uint32_t Syscall_Write(int fd, const void *buf, uint32_t len) {
   return Write_Fd(fd, buf, len);
 }
 
+static uint32_t Syscall_Open(const char *path, int flags) {
+  struct fs_file *file = FS_Open(path, flags);
+  if (file == 0) return (uint32_t)-1;
+  fd_entry_flags fd_flags = 0;
+  if (flags & FS_O_WRITE) fd_flags |= FDFL_WRITABLE;
+  if ((flags & FS_O_READ) == FS_O_READ) fd_flags |= FDFL_READABLE;
+  int fd = Alloc_Fd(FD_TYPE_FILE, fd_flags, file);
+  if (fd < 0) {
+    FS_Close(file);
+    return (uint32_t)-1;
+  }
+  return (uint32_t)fd;
+}
+
+static uint32_t Syscall_Close(int fd) {
+  if (Get_Type_Fd(fd) == FD_TYPE_FILE) {
+    struct fs_file *file = Get_Context_Fd(fd);
+    if (file == 0) return (uint32_t)-1;
+    int err = FS_Close(file);
+    if (err != 0) return (uint32_t)err;
+  }
+  return (uint32_t)Free_Fd(fd);
+}
+
+static uint32_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
+  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return (uint32_t)-1;
+  struct fs_file *file = Get_Context_Fd(fd);
+  return FS_Seek(file, offset, whence);
+}
+
 void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
                      uint32_t arg2, uint32_t arg3, uint32_t *ret) {
   (void)arg3;
@@ -152,6 +183,15 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       break;
     case SYSCALL_WRITE:
       *ret = Syscall_Write((int)arg0, (const void *)arg1, (uint32_t)arg2);
+      break;
+    case SYSCALL_OPEN:
+      *ret = Syscall_Open((const char *)arg0, (int)arg1);
+      break;
+    case SYSCALL_CLOSE:
+      *ret = Syscall_Close((int)arg0);
+      break;
+    case SYSCALL_SEEK:
+      *ret = Syscall_Seek((int)arg0, (off_t)arg1, (enum seek_mode)arg2);
       break;
     default:
       Panic("Undefined syscall number");

@@ -37,6 +37,19 @@ uint32_t Write(int fd, const void* buf, uint32_t len) {
 
 uint32_t Wakeup(uint32_t tid) { return pSystem_Call_Arg1(SYSCALL_WAKEUP, tid); }
 
+off_t Seek(int fd, off_t offset, enum seek_mode whence) {
+  return (off_t)pSystem_Call_Arg3(SYSCALL_SEEK, (uint32_t)fd, (uint32_t)offset,
+                                  (uint32_t)whence);
+}
+
+uint32_t Open(const char* path, fs_open_flags flags) {
+  return pSystem_Call_Arg2(SYSCALL_OPEN, (uint32_t)path, (uint32_t)flags);
+}
+
+uint32_t Close(int fd) {
+  return pSystem_Call_Arg1(SYSCALL_CLOSE, (uint32_t)fd);
+}
+
 uint32_t Get_Tick() { return pSystem_Call(SYSCALL_GET_TICK); }
 
 uint32_t Get_Tid() { return pSystem_Call(SYSCALL_GET_TID); }

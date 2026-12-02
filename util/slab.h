@@ -13,9 +13,9 @@ struct slab_header {
 };
 
 typedef struct slab {
-  size_t obj_size;      // Actual size of one object (with alignment)
-  size_t capacity;      // Total number of objects in this slab
-  size_t free_count;    // Current number of free objects
+  size_t obj_size;    // Actual size of one object (with alignment)
+  size_t capacity;    // Total number of objects in this slab
+  size_t free_count;  // Current number of free objects
   struct slab_header*
       free_list;    // Pointer to first free object (head of free list)
   uint8_t* memory;  // Start of memory region allocated for this slab

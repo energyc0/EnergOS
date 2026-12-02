@@ -16,7 +16,6 @@
 #include "task.h"
 
 extern mutex_t tasks_mutex;
-extern task_t tasks[NTASKS];
 
 // Syscall for pJump_First_Task()
 void Jump_First_Task(void) { pSystem_Call(SYSCALL_JUMP_FIRST_TASK); }
@@ -35,6 +34,10 @@ static uint32_t Syscall_Wakeup(uint32_t tid) {
   if (tid == 0) return 0;
   Kernel_Mutex_Lock(&tasks_mutex);
   task_t *task = Get_Task(tid);
+  if (task == 0) {
+    Kernel_Mutex_Unlock(&tasks_mutex);
+    return 0;
+  }
   Kernel_Mutex_Lock(&task->task_mutex);
   if (task->state == T_WAITING) task->state = T_READY;
   Kernel_Mutex_Unlock(&task->task_mutex);
@@ -68,15 +71,13 @@ static uint32_t Syscall_Wait(uint32_t tid) {
 
   Kernel_Mutex_Lock(&tasks_mutex);
   uint32_t result = WAIT_RESULT_INVALID;
-  for (uint32_t i = 0; i < NTASKS; i++) {
-    if (tasks[i].tid == tid) {
-      if (tasks[i].state == T_UNUSED) {
-        result = WAIT_RESULT_COMPLETE;
-      } else {
-        result = WAIT_RESULT_PENDING;
-        pPend_Task_Switch();
-      }
-      break;
+  task_t *task = Get_Task(tid);
+  if (task) {
+    if (task->state == T_UNUSED) {
+      result = WAIT_RESULT_COMPLETE;
+    } else {
+      result = WAIT_RESULT_PENDING;
+      pPend_Task_Switch();
     }
   }
   Kernel_Mutex_Unlock(&tasks_mutex);
@@ -192,8 +193,8 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       *ret = Syscall_Close((int)arg0);
       break;
     case SYSCALL_SEEK:
-      *ret = (uint32_t)Syscall_Seek((int)arg0, (off_t)arg1,
-                                    (enum seek_mode)arg2);
+      *ret =
+          (uint32_t)Syscall_Seek((int)arg0, (off_t)arg1, (enum seek_mode)arg2);
       break;
     default:
       Panic("Undefined syscall number");

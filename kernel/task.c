@@ -1,5 +1,6 @@
 #include "task.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "kassert.h"
@@ -11,21 +12,24 @@
 #include "portable/time.h"
 #include "portable/uart.h"
 #include "sync.h"
+#include "util/slab.h"
 #include "uart_queue.h"
+
+static task_t tasks[NTASKS];
+static slab_t tasks_slab;
+static int tasks_slab_initialized;
 
 uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SIZE];
 __attribute__((
     section(".user_bss"))) uint32_t user_tasks_stack[NTASKS][TASK_STACK_SIZE];
 
-// Mutex to access tasks[], task_count, current_task and task_start_id
+_Static_assert(offsetof(task_t, sp) == 0,
+               "PendSV expects the saved stack pointer at offset zero");
+
+// Mutex to access tasks_slab, task_count, and task_start_id.
 mutex_t tasks_mutex = MUTEX_INIT();
-// Need to lock tasks_mutex before using
-task_t tasks[NTASKS] = {};
-// Need to lock tasks_mutex before using
-uint32_t task_count = 0;
-// Need to lock tasks_mutex before using
-uint32_t task_start_id = 1;
-// Need to lock tasks_mutex before using
+static uint32_t task_count;
+static uint32_t task_start_id = 1;
 task_t *current_task = 0;
 
 static void Idle_Task(void *param) {
@@ -38,11 +42,13 @@ static void Alarm_Task(void *param) {
   while (1) {
     Kernel_Mutex_Lock(&tasks_mutex);
     for (uint32_t i = 0; i < NTASKS; i++) {
-      Kernel_Mutex_Lock(&tasks[i].task_mutex);
-      if (tasks[i].state == T_WAITING && tasks[i].wakeup_time < pGet_Tick()) {
-        tasks[i].state = T_READY;
+      task_t *task = &tasks[i];
+      if (task->state == T_UNUSED) continue;
+      Kernel_Mutex_Lock(&task->task_mutex);
+      if (task->state == T_WAITING && task->wakeup_time < pGet_Tick()) {
+        task->state = T_READY;
       }
-      Kernel_Mutex_Unlock(&tasks[i].task_mutex);
+      Kernel_Mutex_Unlock(&task->task_mutex);
     }
     Kernel_Mutex_Unlock(&tasks_mutex);
     pPend_Task_Switch();
@@ -52,14 +58,16 @@ static void Alarm_Task(void *param) {
 void Kernel_Print_Tasks(void) {
   Kernel_Mutex_Lock(&tasks_mutex);
   for (int i = 0; i < NTASKS; i++) {
-    Kernel_Mutex_Lock(&tasks[i].task_mutex);
-    if (tasks[i].state != T_UNUSED) {
+    task_t *task = &tasks[i];
+    if (task->state == T_UNUSED) continue;
+    Kernel_Mutex_Lock(&task->task_mutex);
+    if (task->state != T_UNUSED) {
       pUART_Send_String((const uint8_t *)"Task name: ");
-      pUART_Send_String((const uint8_t *)tasks[i].name);
+      pUART_Send_String((const uint8_t *)task->name);
       pUART_Send_String((const uint8_t *)" ,TID: ");
-      pUART_Send_Int(tasks[i].tid);
+      pUART_Send_Int(task->tid);
       pUART_Send_String((const uint8_t *)" , state: ");
-      switch (tasks[i].state) {
+      switch (task->state) {
         case T_READY:
           pUART_Send_String((const uint8_t *)"READY");
           break;
@@ -77,25 +85,23 @@ void Kernel_Print_Tasks(void) {
       }
       pUART_Send_String((const uint8_t *)"\r\n");
     }
-    Kernel_Mutex_Unlock(&tasks[i].task_mutex);
+    Kernel_Mutex_Unlock(&task->task_mutex);
   }
   Kernel_Mutex_Unlock(&tasks_mutex);
 }
 
-// Initialize the task variable and return its index in task table
-static task_t *Find_Free_Task(void) {
-  for (uint32_t i = 0; i < NTASKS; i++) {
-    if (tasks[i].state == T_UNUSED) {
-      return &tasks[i];
-    }
-  }
-  return 0;
+static int Init_Task_Slab(void) {
+  if (tasks_slab_initialized) return 1;
+  if (Slab_Init(&tasks_slab, tasks, sizeof(tasks), sizeof(tasks[0])) != 0)
+    return 0;
+  tasks_slab_initialized = 1;
+  return 1;
 }
 
-void Init_Task(task_t *task, uint32_t tid, const char *name,
-               void (*entry)(void *param), void *param,
-               enum task_privilege privilege) {
-  uint32_t task_idx = task - tasks;
+static void Init_Task(task_t *task, uint32_t tid, const char *name,
+                      void (*entry)(void *param), void *param,
+                      enum task_privilege privilege) {
+  size_t task_idx = (size_t)(task - tasks);
   uint32_t *task_stack;
   if (privilege == T_KERNEL)
     task_stack = kernel_tasks_stack[task_idx] + TASK_STACK_SIZE - 1;
@@ -119,12 +125,18 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
     return 0;
 
   Kernel_Mutex_Lock(&tasks_mutex);
-  task_t *task = Find_Free_Task();
+  if (!Init_Task_Slab()) {
+    Kernel_Mutex_Unlock(&tasks_mutex);
+    return 0;
+  }
+  task_t *task = Slab_Alloc(&tasks_slab);
   if (task == 0) {
     Kernel_Mutex_Unlock(&tasks_mutex);
     return 0;
   }
 
+  *task = (task_t){0};
+  task->task_mutex = (mutex_t)MUTEX_INIT();
   Kernel_Mutex_Lock(&task->task_mutex);
   Init_Task(task, task_start_id++, name, entry, param, privilege);
   task_count++;
@@ -135,12 +147,15 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
 }
 
 void Task_Delete(task_t *task) {
-  if (task) {
-    uint32_t irq_state = pIRQ_Save();
+  if (!task) return;
+
+  uint32_t irq_state = pIRQ_Save();
+  if (task->state != T_UNUSED) {
     task->state = T_UNUSED;
     task_count--;
-    pIRQ_Restore(irq_state);
+    if (task != current_task) Slab_Free(&tasks_slab, task);
   }
+  pIRQ_Restore(irq_state);
 }
 
 void Scheduler_Switch(void) {
@@ -151,7 +166,9 @@ void Scheduler_Switch(void) {
     return;
   }
 
-  uint32_t start = current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
+  task_t *previous_task = current_task;
+  uint32_t start =
+      current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
   for (uint32_t i = 0; i < NTASKS; i++) {
     uint32_t idx = (start + i) % NTASKS;
     if (tasks[idx].state == T_UNUSED) continue;
@@ -167,6 +184,10 @@ void Scheduler_Switch(void) {
       Kernel_Mutex_Unlock(&next_task->task_mutex);
       Kernel_Mutex_Unlock(&tasks_mutex);
       current_task = next_task;
+      if (previous_task && previous_task != next_task &&
+          previous_task->state == T_UNUSED) {
+        Slab_Free(&tasks_slab, previous_task);
+      }
       pIRQ_Restore(irq_state);
       return;
     }

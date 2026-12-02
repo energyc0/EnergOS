@@ -7,6 +7,7 @@
 extern uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SIZE];
 extern uint32_t user_tasks_stack[NTASKS][TASK_STACK_SIZE];
 extern task_t *current_task;
+void Scheduler_Switch(void);
 
 static void Entry(void *param) { (void)param; }
 
@@ -58,8 +59,14 @@ int main(void) {
   }
   TEST_CHECK(Task_Create("full", Entry, 0, T_USER) == 0);
 
+  current_task = first;
+  first->state = T_RUNNING;
   Task_Delete(first);
   TEST_CHECK(first->state == T_UNUSED);
+  TEST_CHECK(Task_Create("before-switch", Entry, 0, T_USER) == 0);
+  Scheduler_Switch();
+  TEST_CHECK(current_task != first);
+
   uint32_t reused_tid = Task_Create("reused", Entry, 0, T_USER);
   TEST_CHECK(reused_tid != 0 && Get_Task(reused_tid) == first);
 

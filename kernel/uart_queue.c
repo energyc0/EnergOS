@@ -86,7 +86,7 @@ void Uart_Queue_Init(void) {
 }
 
 __attribute__((section(".user_text"))) uint32_t
-Uart_Queue_Write_Buffer(const void* data, uint32_t len) {
+Uart_Queue_Write_Buffer(const void* data, size_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
 
   const uint8_t* bytes = data;
@@ -109,10 +109,10 @@ Uart_Queue_Write_Buffer(const void* data, uint32_t len) {
   }
 
   Kernel_Mutex_Unlock(&tx_producer_mutex);
-  return written;
+  return (uint32_t)written;
 }
 
-uint32_t Uart_Write_Direct(const void* data, uint32_t len) {
+uint32_t Uart_Write_Direct(const void* data, size_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
   if (Kernel_Mutex_Lock(&tx_hardware_mutex) != S_SUCCESS) return 0;
 

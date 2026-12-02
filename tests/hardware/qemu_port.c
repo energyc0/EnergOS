@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stddef.h>
 
 #include "portable/irq.h"
 #include "portable/scheduler.h"
@@ -30,18 +31,18 @@ void pPend_Task_Switch(void) {}
 uint32_t pGet_Tick(void) { return 0; }
 uint32_t pSetup_Timer_IRQ(void) { return 1; }
 
-uint32_t pUART_Send(const uint8_t *data, uint32_t length) {
+uint32_t pUART_Send(const uint8_t *data, size_t length) {
   if (data == 0 || length == 0) return 0;
-  const uint32_t block[] = {1, (uint32_t)data, length};
+  const uint32_t block[] = {1, (uint32_t)data, (uint32_t)length};
   uint32_t unsent = Semihosting_Call(0x05, block);
   return unsent <= length ? length - unsent : 0;
 }
 
 uint32_t pUART_Send_String(const uint8_t *str) {
   if (str == 0) return 0;
-  uint32_t length = 0;
+  size_t length = 0;
   while (str[length] != '\0') length++;
-  return Semihosting_Call(0x04, str) == 0 ? length : 0;
+  return Semihosting_Call(0x04, str) == 0 ? (uint32_t)length : 0;
 }
 
 uint32_t pUART_Send_Byte(uint8_t byte) {
@@ -49,7 +50,7 @@ uint32_t pUART_Send_Byte(uint8_t byte) {
   return 1;
 }
 
-uint32_t pUART_Receive(uint8_t *buf, uint32_t size, uint32_t timeout_ms) {
+uint32_t pUART_Receive(uint8_t *buf, size_t size, uint32_t timeout_ms) {
   (void)buf;
   (void)size;
   (void)timeout_ms;
@@ -58,7 +59,7 @@ uint32_t pUART_Receive(uint8_t *buf, uint32_t size, uint32_t timeout_ms) {
 
 static uint32_t Send_Integer(uint32_t value, uint32_t radix, uint8_t prefix) {
   uint8_t buffer[12];
-  uint32_t length = 0;
+  size_t length = 0;
   do {
     uint32_t digit = value % radix;
     buffer[length++] =
@@ -67,7 +68,7 @@ static uint32_t Send_Integer(uint32_t value, uint32_t radix, uint8_t prefix) {
   } while (value != 0);
 
   if (prefix != 0) buffer[length++] = prefix;
-  for (uint32_t i = 0; i < length / 2; i++) {
+  for (size_t i = 0; i < length / 2; i++) {
     uint8_t temp = buffer[i];
     buffer[i] = buffer[length - i - 1];
     buffer[length - i - 1] = temp;

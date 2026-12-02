@@ -1,13 +1,13 @@
 #include "slab.h"
 
-int Slab_Init(slab_t* slab, void* memory, uint32_t memory_size,
-              uint32_t req_obj_size) {
+int Slab_Init(slab_t* slab, void* memory, size_t memory_size,
+              size_t req_obj_size) {
   if (!slab || !memory || memory_size == 0) {
     return -1;
   }
 
   // Align object size
-  uint32_t aligned_size = SLAB_ALIGN(req_obj_size);
+  size_t aligned_size = SLAB_ALIGN(req_obj_size);
   if (aligned_size < SLAB_MIN_OBJ_SIZE) {
     aligned_size = SLAB_MIN_OBJ_SIZE;
   }
@@ -28,7 +28,7 @@ int Slab_Init(slab_t* slab, void* memory, uint32_t memory_size,
   slab->free_list = (struct slab_header*)slab->memory;
 
   struct slab_header* current = slab->free_list;
-  for (uint32_t i = 1; i < slab->capacity; i++) {
+  for (size_t i = 1; i < slab->capacity; i++) {
     struct slab_header* next =
         (struct slab_header*)(slab->memory + i * slab->obj_size);
     current->next = next;

@@ -1,6 +1,7 @@
 #ifndef UART_QUEUE_H
 #define UART_QUEUE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -13,10 +14,10 @@ void Uart_Queue_Init(void);
 
 // Enqueue bytes for transmission. Returns the number of input bytes accepted.
 __attribute__((section(".user_text"))) uint32_t
-Uart_Queue_Write_Buffer(const void* data, uint32_t len);
+Uart_Queue_Write_Buffer(const void* data, size_t len);
 
 // Transmit bytes immediately, bypassing the queue.
-uint32_t Uart_Write_Direct(const void* data, uint32_t len);
+uint32_t Uart_Write_Direct(const void* data, size_t len);
 
 __attribute__((section(".user_text"))) uint32_t
 Uart_Queue_Write(const char* str);

@@ -1,6 +1,8 @@
 #ifndef FD_H
 #define FD_H
 
+#include <stddef.h>
+
 /*
     Low level file descriptor management for kernel.
     Using global file descriptor table, each task can allocate a file descriptor
@@ -32,8 +34,8 @@ typedef uint32_t fd_entry_flags;
   (1 << 3)  // File descriptor can be used by any task, not just the owner.;
 
 struct fd_ops {
-  uint32_t (*read)(void* context, void* buf, uint32_t len);
-  uint32_t (*write)(void* context, const void* buf, uint32_t len);
+  uint32_t (*read)(void* context, void* buf, size_t len);
+  uint32_t (*write)(void* context, const void* buf, size_t len);
 };
 
 // Initialize the reserved standard descriptors shared by all tasks.
@@ -46,11 +48,11 @@ int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context);
 
 // Read from a file descriptor (wrapper function).
 // Return the number of bytes read, or -1 on failure (invalid descriptor).
-uint32_t Read_Fd(int fd, void* buf, uint32_t len);
+uint32_t Read_Fd(int fd, void* buf, size_t len);
 
 // Write to a file descriptor (wrapper function).
 // Return the number of bytes written, or -1 on failure (invalid descriptor).
-uint32_t Write_Fd(int fd, const void* buf, uint32_t len);
+uint32_t Write_Fd(int fd, const void* buf, size_t len);
 
 // Free a file descriptor.
 // Returns 0 on success, -1 on failure (invalid descriptor).

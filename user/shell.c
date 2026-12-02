@@ -1,5 +1,6 @@
 #include "shell.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "io.h"
@@ -44,8 +45,8 @@ static const ShellCmd g_cmds[] = {
 
 static void Send_Prompt(void) { Write_Str(SHELL_PROMPT); }
 
-static void Read_Prompt(char* buf, uint32_t size) {
-  uint32_t len = 0;
+static void Read_Prompt(char* buf, size_t size) {
+  size_t len = 0;
 
   if (size == 0) return;
   buf[0] = '\0';
@@ -101,7 +102,7 @@ static void Parse_Prompt(struct args_for_tasks* p) {
     return;
   }
 
-  for (uint32_t i = 0; i < CMD_COUNT; i++) {
+  for (size_t i = 0; i < CMD_COUNT; i++) {
     const char* a = g_cmds[i].name;
     const char* b = p->arg.argv[0];
     if (strcmp(a, b) == 0) {

@@ -25,12 +25,12 @@ uint32_t Wait(uint32_t tid) {
   }
 }
 
-uint32_t Read(int fd, void* buf, uint32_t len) {
+uint32_t Read(int fd, void* buf, size_t len) {
   return pSystem_Call_Arg3(SYSCALL_READ, (uint32_t)fd, (uint32_t)buf,
                            (uint32_t)len);
 }
 
-uint32_t Write(int fd, const void* buf, uint32_t len) {
+uint32_t Write(int fd, const void* buf, size_t len) {
   return pSystem_Call_Arg3(SYSCALL_WRITE, (uint32_t)fd, (uint32_t)buf,
                            (uint32_t)len);
 }

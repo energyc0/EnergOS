@@ -15,10 +15,8 @@ static uint32_t lookahead_buffer[STATIC_LOOKAHEAD_BUF_SIZE];
 
 static int W25Q64_LFS_Prog(const struct lfs_config *c, lfs_block_t block,
                            lfs_off_t off, const void *buffer, lfs_size_t size) {
-  if (size > UINT16_MAX) return LFS_ERR_INVAL;
-
   uint32_t addr = (c->block_size * block) + off;
-  pW25Q64_Write(&flash, addr, buffer, (uint16_t)size);
+  pW25Q64_Write(&flash, addr, buffer, size);
   return LFS_ERR_OK;
 }
 

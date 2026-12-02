@@ -1,5 +1,6 @@
 #include "portable/syscall.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "fs.h"
@@ -82,7 +83,7 @@ static uint32_t Syscall_Wait(uint32_t tid) {
   return result;
 }
 
-static uint32_t Syscall_Read(int fd, void *buf, uint32_t len) {
+static uint32_t Syscall_Read(int fd, void *buf, size_t len) {
   return Read_Fd(fd, buf, len);
 }
 
@@ -93,7 +94,7 @@ static uint32_t Syscall_Get_Tid() {
   return tid;
 }
 
-static uint32_t Syscall_Write(int fd, const void *buf, uint32_t len) {
+static uint32_t Syscall_Write(int fd, const void *buf, size_t len) {
   return Write_Fd(fd, buf, len);
 }
 
@@ -121,8 +122,8 @@ static uint32_t Syscall_Close(int fd) {
   return (uint32_t)Free_Fd(fd);
 }
 
-static uint32_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
-  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return (uint32_t)-1;
+static off_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
+  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return -1;
   struct fs_file *file = Get_Context_Fd(fd);
   return FS_Seek(file, offset, whence);
 }
@@ -164,7 +165,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       Kernel_Print_Tasks();
       break;
     case SYSCALL_READ:
-      *ret = Syscall_Read((int)arg0, (void *)arg1, (uint32_t)arg2);
+      *ret = Syscall_Read((int)arg0, (void *)arg1, (size_t)arg2);
       break;
     case SYSCALL_WAIT:
       *ret = Syscall_Wait((uint32_t)arg0);
@@ -182,7 +183,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       *ret = Syscall_Get_Tid();
       break;
     case SYSCALL_WRITE:
-      *ret = Syscall_Write((int)arg0, (const void *)arg1, (uint32_t)arg2);
+      *ret = Syscall_Write((int)arg0, (const void *)arg1, (size_t)arg2);
       break;
     case SYSCALL_OPEN:
       *ret = Syscall_Open((const char *)arg0, (int)arg1);
@@ -191,7 +192,8 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       *ret = Syscall_Close((int)arg0);
       break;
     case SYSCALL_SEEK:
-      *ret = Syscall_Seek((int)arg0, (off_t)arg1, (enum seek_mode)arg2);
+      *ret = (uint32_t)Syscall_Seek((int)arg0, (off_t)arg1,
+                                    (enum seek_mode)arg2);
       break;
     default:
       Panic("Undefined syscall number");

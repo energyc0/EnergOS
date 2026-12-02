@@ -28,7 +28,7 @@ static int Is_Used_Fd(const struct fd_entry* ent) {
   return (ent->flags & FDFL_USED) != 0;
 }
 
-static uint32_t Uart_Read(void* context, void* buf, uint32_t len) {
+static uint32_t Uart_Read(void* context, void* buf, size_t len) {
   (void)context;
   static mutex_t uart_rx_mutex = MUTEX_INIT();
   if (buf == 0 || len == 0) return 0;
@@ -39,21 +39,21 @@ static uint32_t Uart_Read(void* context, void* buf, uint32_t len) {
   return result;
 }
 
-static uint32_t Uart_Write(void* context, const void* buf, uint32_t len) {
+static uint32_t Uart_Write(void* context, const void* buf, size_t len) {
   (void)context;
   return Uart_Queue_Write_Buffer(buf, len);
 }
 
-static uint32_t Uart_Write_Dir(void* context, const void* buf, uint32_t len) {
+static uint32_t Uart_Write_Dir(void* context, const void* buf, size_t len) {
   (void)context;
   return Uart_Write_Direct(buf, len);
 }
 
-static uint32_t File_Read(void* context, void* buf, uint32_t len) {
+static uint32_t File_Read(void* context, void* buf, size_t len) {
   return (uint32_t)FS_Read(context, buf, len);
 }
 
-static uint32_t File_Write(void* context, const void* buf, uint32_t len) {
+static uint32_t File_Write(void* context, const void* buf, size_t len) {
   return (uint32_t)FS_Write(context, buf, len);
 }
 
@@ -137,14 +137,14 @@ static struct fd_entry* Get_Fd(int fd, fd_entry_flags access) {
   return result;
 }
 
-uint32_t Read_Fd(int fd, void* buf, uint32_t len) {
+uint32_t Read_Fd(int fd, void* buf, size_t len) {
   struct fd_entry* ent = Get_Fd(fd, FDFL_READABLE);
   if ((buf == 0 && len != 0) || ent == 0 || ent->ops->read == 0)
     return UINT32_MAX;
   return ent->ops->read(ent->context, buf, len);
 }
 
-uint32_t Write_Fd(int fd, const void* buf, uint32_t len) {
+uint32_t Write_Fd(int fd, const void* buf, size_t len) {
   struct fd_entry* ent = Get_Fd(fd, FDFL_WRITABLE);
   if ((buf == 0 && len != 0) || ent == 0 || ent->ops->write == 0)
     return UINT32_MAX;

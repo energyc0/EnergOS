@@ -54,11 +54,11 @@ int FS_Close(struct fs_file *file) {
   return Slab_Free(&files_slab, file) ? 0 : -1;
 }
 
-int FS_Read(struct fs_file *file, void *buf, uint32_t len) {
+int FS_Read(struct fs_file *file, void *buf, size_t len) {
   return lfs_file_read(&lfs, &file->impl, buf, len);
 }
 
-int FS_Write(struct fs_file *file, const void *buf, uint32_t len) {
+int FS_Write(struct fs_file *file, const void *buf, size_t len) {
   return lfs_file_write(&lfs, &file->impl, buf, len);
 }
 

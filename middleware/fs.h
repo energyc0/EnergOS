@@ -1,6 +1,7 @@
 #ifndef FS_H
 #define FS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -24,7 +25,7 @@ int FS_Close(struct fs_file *file);
 //
 // Takes a buffer and size indicating where to store the read data.
 // Returns the number of bytes read, or a negative error code on failure.
-int FS_Read(struct fs_file *file, void *buf, uint32_t len);
+int FS_Read(struct fs_file *file, void *buf, size_t len);
 
 // Write data to file
 //
@@ -32,7 +33,7 @@ int FS_Read(struct fs_file *file, void *buf, uint32_t len);
 // actually be updated on the storage until either sync or close is called.
 //
 // Returns the number of bytes written, or a negative error code on failure.
-int FS_Write(struct fs_file *file, const void *buf, uint32_t len);
+int FS_Write(struct fs_file *file, const void *buf, size_t len);
 
 // Synchronize a file on storage
 //

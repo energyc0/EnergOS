@@ -105,20 +105,27 @@ uint32_t pW25Q64_Read_JEDEC_ID(w25q64_handle_t *dev) {
 }
 
 void pW25Q64_Read(w25q64_handle_t *dev, uint32_t addr, uint8_t *buf,
-                  uint32_t len) {
+                  size_t len) {
   Wait_Busy(dev);
   CS_Low(dev);
   Send(dev, CMD_READ_DATA);
   Send_Addr(dev, addr);
 
-  HAL_SPI_Receive(dev->hspi, buf, len, HAL_MAX_DELAY);
+  size_t bytes_read = 0;
+  while (bytes_read < len) {
+    size_t remaining = len - bytes_read;
+    uint16_t chunk_size =
+        remaining > UINT16_MAX ? UINT16_MAX : (uint16_t)remaining;
+    HAL_SPI_Receive(dev->hspi, &buf[bytes_read], chunk_size, HAL_MAX_DELAY);
+    bytes_read += chunk_size;
+  }
 
   CS_High(dev);
 }
 
 void pW25Q64_Write_Page(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
-                        uint16_t len) {
-  if (len > 256) len = 256;
+                        size_t len) {
+  if (len > PAGESIZE_BYTES) len = PAGESIZE_BYTES;
   if (len == 0) return;
 
   Wait_Busy(dev);
@@ -127,15 +134,15 @@ void pW25Q64_Write_Page(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
   Send(dev, CMD_PAGE_PROGRAM);
   Send_Addr(dev, addr);
 
-  HAL_SPI_Transmit(dev->hspi, buf, len, HAL_MAX_DELAY);
+  HAL_SPI_Transmit(dev->hspi, buf, (uint16_t)len, HAL_MAX_DELAY);
 
   CS_High(dev);
 }
 
 void pW25Q64_Write(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
-                   uint16_t len) {
-  for (uint16_t p = 0; p < len;) {
-    uint16_t size = (len - p >= PAGESIZE_BYTES) ? PAGESIZE_BYTES : (len - p);
+                   size_t len) {
+  for (size_t p = 0; p < len;) {
+    size_t size = (len - p >= PAGESIZE_BYTES) ? PAGESIZE_BYTES : (len - p);
     pW25Q64_Write_Page(dev, addr + p, &buf[p], size);
     p += size;
   }

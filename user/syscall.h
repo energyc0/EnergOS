@@ -1,6 +1,7 @@
 #ifndef SYSCALL_H
 #define SYSCALL_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "kernel/typedefs.h"
 
@@ -34,10 +35,10 @@ uint32_t Wakeup(uint32_t tid);
 uint32_t Wait(uint32_t tid);
 
 // Read up to len bytes from fd into buf; returns the count read.
-uint32_t Read(int fd, void *buf, uint32_t len);
+uint32_t Read(int fd, void *buf, size_t len);
 
 // Write up to len bytes from buf to fd; returns the count written.
-uint32_t Write(int fd, const void *buf, uint32_t len);
+uint32_t Write(int fd, const void *buf, size_t len);
 
 // Close the given file descriptor.
 // Return 0 on success, negative value on failure.

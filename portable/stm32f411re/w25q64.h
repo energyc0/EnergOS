@@ -1,6 +1,7 @@
 #ifndef W25Q64_H
 #define W25Q64_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "stm32f4xx_hal.h"
@@ -37,19 +38,19 @@ uint32_t pW25Q64_Init(w25q64_handle_t *dev, SPI_HandleTypeDef *hspi,
 uint32_t pW25Q64_Read_JEDEC_ID(w25q64_handle_t *dev);
 
 void pW25Q64_Read(w25q64_handle_t *dev, uint32_t addr, uint8_t *buf,
-                  uint32_t len);
+                  size_t len);
 
 // Write operations be used after erase commands.
 
 // Write page to the given address, if more length than 256 is given, then
 // truncate. If len == 0, then write nothing.
 void pW25Q64_Write_Page(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
-                        uint16_t len);
+                        size_t len);
 
 // Write len bytes from buf to the given address.
 // If len == 0, do nothing.
 void pW25Q64_Write(w25q64_handle_t *dev, uint32_t addr, const uint8_t *buf,
-                   uint16_t len);
+                   size_t len);
 
 // Return 1 on write operation executing, return 0 when cycle is finished and
 // ready to accept other commands again.

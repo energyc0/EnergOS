@@ -40,6 +40,7 @@ SECTIONS
     *libHAL.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
     *libgcc.a:*(.text .text.* .glue_7 .glue_7t)
     *libLFS.a:*(.text .text.* .glue_7 .glue_7t)
+    *libMIDDLEWARE.a:*(.text .text.* .glue_7 .glue_7t)
     *(.glue_7 .glue_7t .vfp11_veneer .v4_bx .iplt)
 
     KEEP (*(.init))
@@ -68,6 +69,7 @@ SECTIONS
     *libHAL.a:*(.rodata .rodata.*)
     *libgcc.a:*(.rodata .rodata.*)
     *libLFS.a:*(.rodata .rodata.*)
+    *libMIDDLEWARE.a:*(.rodata .rodata.*)
     . = ALIGN(4);
   } >FLASH_KERNEL
 
@@ -123,6 +125,7 @@ SECTIONS
     *libPORT_LIB.a:*(.data .data.*)
     *libHAL.a:*(.data .data.*)
     *libLFS.a:*(.data .data.*)
+    *libMIDDLEWARE.a:*(.data .data.*)
     *(.igot.plt)
 
     . = ALIGN(4);
@@ -154,6 +157,7 @@ SECTIONS
     *libPORT_LIB.a:*(.bss .bss.* COMMON)
     *libHAL.a:*(.bss .bss.* COMMON)
     *libLFS.a:*(.bss .bss.* COMMON)
+    *libMIDDLEWARE.a:*(.bss .bss.* COMMON)
 
     . = ALIGN(4);
     _ebss = .;         /* define a global symbol at bss end */

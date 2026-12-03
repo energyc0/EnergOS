@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "scheduler.h"
+#include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
 #include "user/syscall.h"
 
@@ -41,6 +42,9 @@ void pScheduler_Init(void) {
   // Set the lowest priority for interrupts
   HAL_NVIC_SetPriority(PendSV_IRQn, 0b1111, 0);
   HAL_NVIC_SetPriority(SysTick_IRQn, 0b1111, 0);
+  // SVC priority is the same as PendSV to disable interrupts in SVC handler.
+  HAL_NVIC_SetPriority(SVCall_IRQn, 0b1111, 0);
+
   HAL_NVIC_EnableIRQ(PendSV_IRQn);
   HAL_NVIC_EnableIRQ(SysTick_IRQn);
 }

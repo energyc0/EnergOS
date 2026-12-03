@@ -24,7 +24,7 @@ typedef struct task {
   uint32_t *sp;
   enum task_privilege privilege;
   void (*entry)(void *param);
-  const char *name;
+  char name[TASK_NAME_MAX_LEN + 1];
 
   // Public memebers of the task_t struct.
   // These can be accessed by other tasks

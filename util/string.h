@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 size_t strlen(const char *str);
+size_t strnlen(const char *str, size_t maxlen);
 char *strcpy(char *destination, const char *source);
 char *strchr(const char *str, int character);
 int strcmp(const char *left, const char *right);

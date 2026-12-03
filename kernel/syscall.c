@@ -11,11 +11,40 @@
 #include "portable/kernel_config.h"
 #include "portable/scheduler.h"
 #include "portable/time.h"
+#include "string.h"
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
 
 extern mutex_t tasks_mutex;
+extern uint8_t __user_ram_start;
+extern uint8_t __user_ram_end;
+extern uint8_t __user_text_start;
+extern uint8_t __user_text_end;
+
+static int Is_User_Range(const void *buf, size_t len, uintptr_t region_start,
+                         uintptr_t region_end) {
+  if (len == 0) return 1;
+
+  uintptr_t start = (uintptr_t)buf;
+  return start >= region_start && start < region_end &&
+         len <= region_end - start;
+}
+
+static int Is_User_Writable_Buffer(const void *buf, size_t len) {
+  uintptr_t user_start = (uintptr_t)&__user_ram_start;
+  uintptr_t user_end = (uintptr_t)&__user_ram_end;
+  return Is_User_Range(buf, len, user_start, user_end);
+}
+
+static int Is_User_Readable_Buffer(const void *buf, size_t len) {
+  uintptr_t user_ram_start = (uintptr_t)&__user_ram_start;
+  uintptr_t user_ram_end = (uintptr_t)&__user_ram_end;
+  uintptr_t user_text_start = (uintptr_t)&__user_text_start;
+  uintptr_t user_text_end = (uintptr_t)&__user_text_end;
+  return Is_User_Range(buf, len, user_ram_start, user_ram_end) ||
+         Is_User_Range(buf, len, user_text_start, user_text_end);
+}
 
 // Syscall for pJump_First_Task()
 void Jump_First_Task(void) { pSystem_Call(SYSCALL_JUMP_FIRST_TASK); }
@@ -27,6 +56,7 @@ static void Syscall_Exit(void) {
 
 static uint32_t Syscall_Create(const char *name, void (*entry)(void *param),
                                void *param) {
+  // Validates arguments and copies name to buffer
   return Task_Create(name, entry, param, T_USER);
 }
 
@@ -79,6 +109,7 @@ static uint32_t Syscall_Wait(uint32_t tid) {
 }
 
 static uint32_t Syscall_Read(int fd, void *buf, size_t len) {
+  if (!Is_User_Writable_Buffer(buf, len)) return UINT32_MAX;
   return Read_Fd(fd, buf, len);
 }
 
@@ -90,20 +121,27 @@ static uint32_t Syscall_Get_Tid() {
 }
 
 static uint32_t Syscall_Write(int fd, const void *buf, size_t len) {
+  if (!Is_User_Readable_Buffer(buf, len)) return UINT32_MAX;
   return Write_Fd(fd, buf, len);
 }
 
 static uint32_t Syscall_Open(const char *path, int flags) {
-  struct fs_file *file = FS_Open(path, flags);
+  char path_buf[SYSCALL_MAX_STRING_LEN];
+  strlcpy(path_buf, path, sizeof(path_buf));
+
+  struct fs_file *file = FS_Open(path_buf, flags);
   if (file == 0) return (uint32_t)-1;
+
   fd_entry_flags fd_flags = 0;
   if (flags & FS_O_WRITE) fd_flags |= FDFL_WRITABLE;
   if ((flags & FS_O_READ) == FS_O_READ) fd_flags |= FDFL_READABLE;
+
   int fd = Alloc_Fd(FD_TYPE_FILE, fd_flags, file);
   if (fd < 0) {
     FS_Close(file);
     return (uint32_t)-1;
   }
+
   return (uint32_t)fd;
 }
 
@@ -121,6 +159,33 @@ static off_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
   if (Get_Type_Fd(fd) != FD_TYPE_FILE) return -1;
   struct fs_file *file = Get_Context_Fd(fd);
   return FS_Seek(file, offset, whence);
+}
+
+static uint32_t Syscall_Mutex_Lock(mutex_t *mtx) {
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t))) return S_INVALID_ARGUMENT;
+  return Kernel_Mutex_Lock(mtx);
+}
+
+static uint32_t Syscall_Mutex_Unlock(mutex_t *mtx) {
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t))) return S_INVALID_ARGUMENT;
+  return Kernel_Mutex_Unlock(mtx);
+}
+
+static uint32_t Syscall_Mutex_Try_Lock(mutex_t *mtx) {
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t))) return S_INVALID_ARGUMENT;
+  return Kernel_Mutex_Try_Lock(mtx);
+}
+
+static uint32_t Syscall_Semaphore_Signal(semaphore_t *sem) {
+  if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_t)))
+    return S_INVALID_ARGUMENT;
+  return Kernel_Semaphore_Signal(sem);
+}
+
+static uint32_t Syscall_Semaphore_Wait(semaphore_t *sem) {
+  if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_t)))
+    return S_INVALID_ARGUMENT;
+  return Kernel_Semaphore_Wait(sem);
 }
 
 void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
@@ -148,13 +213,13 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       *ret = (uint32_t)Syscall_Wakeup(arg0);
       break;
     case SYSCALL_MUTEX_LOCK:
-      *ret = (uint32_t)Kernel_Mutex_Lock((mutex_t *)arg0);
+      *ret = Syscall_Mutex_Lock((mutex_t *)arg0);
       break;
     case SYSCALL_MUTEX_UNLOCK:
-      *ret = (uint32_t)Kernel_Mutex_Unlock((mutex_t *)arg0);
+      *ret = Syscall_Mutex_Unlock((mutex_t *)arg0);
       break;
     case SYSCALL_MUTEX_TRY_LOCK:
-      *ret = (uint32_t)Kernel_Mutex_Try_Lock((mutex_t *)arg0);
+      *ret = Syscall_Mutex_Try_Lock((mutex_t *)arg0);
       break;
     case SYSCALL_PRINT_TASKS:
       Kernel_Print_Tasks();
@@ -166,10 +231,10 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       *ret = Syscall_Wait((uint32_t)arg0);
       break;
     case SYSCALL_SEMAPHORE_WAIT:
-      *ret = (uint32_t)Kernel_Semaphore_Wait((semaphore_t *)arg0);
+      *ret = Syscall_Semaphore_Wait((semaphore_t *)arg0);
       break;
     case SYSCALL_SEMAPHORE_SIGNAL:
-      *ret = (uint32_t)Kernel_Semaphore_Signal((semaphore_t *)arg0);
+      *ret = Syscall_Semaphore_Signal((semaphore_t *)arg0);
       break;
     case SYSCALL_GET_TICK:
       *ret = pGet_Tick();
@@ -191,6 +256,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
           (uint32_t)Syscall_Seek((int)arg0, (off_t)arg1, (enum seek_mode)arg2);
       break;
     default:
-      Panic("Undefined syscall number");
+      *ret = (uint32_t)-1;
+      break;
   }
 }

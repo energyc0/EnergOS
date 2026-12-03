@@ -11,6 +11,7 @@
 #include "portable/scheduler.h"
 #include "portable/time.h"
 #include "portable/uart.h"
+#include "string.h"
 #include "sync.h"
 #include "util/slab.h"
 #include "uart_queue.h"
@@ -19,8 +20,8 @@ static task_t tasks[NTASKS];
 static slab_t tasks_slab;
 static int tasks_slab_initialized;
 
-uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SIZE];
-__attribute__((
+static uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SIZE];
+static __attribute__((
     section(".user_bss"))) uint32_t user_tasks_stack[NTASKS][TASK_STACK_SIZE];
 
 _Static_assert(offsetof(task_t, sp) == 0,
@@ -44,7 +45,7 @@ static void Alarm_Task(void *param) {
     for (uint32_t i = 0; i < NTASKS; i++) {
       task_t *task = &tasks[i];
       uint32_t irq_state = pIRQ_Save();
-      if (task->state == T_WAITING && task->wakeup_time < pGet_Tick()) {
+      if (task->state == T_WAITING && task->wakeup_time <= pGet_Tick()) {
         task->state = T_READY;
       }
       pIRQ_Restore(irq_state);
@@ -108,7 +109,7 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
     task_stack = user_tasks_stack[task_idx] + TASK_STACK_SIZE - 1;
   task->entry = entry;
   task->sp = pTask_Stack_Init(task_stack, entry, param);
-  task->name = name;
+  strlcpy(task->name, name, sizeof(task->name));
   task->tid = tid;
   task->state = T_READY;
   task->privilege = privilege;
@@ -128,6 +129,7 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
     Kernel_Mutex_Unlock(&tasks_mutex);
     return 0;
   }
+
   task_t *task = Slab_Alloc(&tasks_slab);
   if (task == 0) {
     Kernel_Mutex_Unlock(&tasks_mutex);

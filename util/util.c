@@ -9,6 +9,15 @@ size_t strlen(const char *str) {
   return (size_t)(end - str);
 }
 
+size_t strnlen(const char *str, size_t maxlen) {
+  const char *end = str;
+  while (*end != '\0' && maxlen > 0) {
+    ++end;
+    --maxlen;
+  }
+  return (size_t)(end - str);
+}
+
 char *strcpy(char *destination, const char *source) {
   char *result = destination;
   while ((*destination++ = *source++) != '\0') {
@@ -48,18 +57,14 @@ int strncmp(const char *left, const char *right, size_t count) {
 }
 
 size_t strlcpy(char *destination, const char *source, size_t destination_size) {
-  const size_t source_length = strlen(source);
-  if (destination_size > 0) {
-    size_t copy_length = source_length;
-    if (copy_length >= destination_size) {
-      copy_length = destination_size - 1;
-    }
-    for (size_t i = 0; i < copy_length; ++i) {
-      destination[i] = source[i];
-    }
-    destination[copy_length] = '\0';
+  if (destination_size == 0) return 0;
+  --destination_size;
+  size_t len = 0;
+  for (; len < destination_size && source[len] != '\0'; len++) {
+    destination[len] = source[len];
   }
-  return source_length;
+  destination[len] = '\0';
+  return len;
 }
 
 size_t itoa(int32_t value, char *destination, size_t destination_size) {

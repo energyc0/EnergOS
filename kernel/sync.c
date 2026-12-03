@@ -99,6 +99,7 @@ static task_t* Event_Signal(event_impl_t* event, uint32_t flags) {
 }
 
 sync_result_t Spinlock_Lock(spinlock_t* lck) {
+  if (lck == 0) return S_INVALID_ARGUMENT;
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
   while (
       atomic_flag_test_and_set_explicit(&impl->locked, memory_order_acquire));
@@ -107,6 +108,7 @@ sync_result_t Spinlock_Lock(spinlock_t* lck) {
 }
 
 sync_result_t Spinlock_Unlock(spinlock_t* lck) {
+  if (lck == 0) return S_INVALID_ARGUMENT;
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
   impl->owner = 0;
   atomic_flag_clear_explicit(&impl->locked, memory_order_release);
@@ -114,6 +116,7 @@ sync_result_t Spinlock_Unlock(spinlock_t* lck) {
 }
 
 sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
+  if (mtx == 0) return S_INVALID_ARGUMENT;
   uint32_t irq_state = pIRQ_Save();
   task_t* task = Get_Current_Task();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
@@ -138,6 +141,7 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
 }
 
 sync_result_t Kernel_Mutex_Unlock(mutex_t* mtx) {
+  if (mtx == 0) return S_INVALID_ARGUMENT;
   uint32_t irq_state = pIRQ_Save();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
   sync_result_t res;
@@ -159,6 +163,7 @@ sync_result_t Kernel_Mutex_Unlock(mutex_t* mtx) {
 }
 
 sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
+  if (mtx == 0) return S_INVALID_ARGUMENT;
   uint32_t irq_state = pIRQ_Save();
   // It may be set after mutex_unlock()
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
@@ -177,6 +182,7 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
 }
 
 sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem) {
+  if (sem == 0) return S_INVALID_ARGUMENT;
   semaphore_impl_t* impl = (semaphore_impl_t*)sem;
   uint32_t irq_state = pIRQ_Save();
   task_t* task = Get_Current_Task();
@@ -195,6 +201,7 @@ sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem) {
   return S_SUCCESS;
 }
 sync_result_t Kernel_Semaphore_Signal(semaphore_t* sem) {
+  if (sem == 0) return S_INVALID_ARGUMENT;
   semaphore_impl_t* impl = (semaphore_impl_t*)sem;
   uint32_t irq_state = pIRQ_Save();
   int32_t value = atomic_load(&impl->value);

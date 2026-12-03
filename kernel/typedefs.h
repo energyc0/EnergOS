@@ -39,6 +39,7 @@ typedef enum {
   S_DEADTASK = 2,
   S_NOT_OWNER = 3,
   S_REENTER = 4,
+  S_INVALID_ARGUMENT = 5,
 } sync_result_t;
 
 typedef struct task_args {

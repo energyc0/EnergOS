@@ -62,6 +62,7 @@ add_subdirectory(${MIDDLEWARE_DIR})
 add_subdirectory(${USER_DIR})
 add_subdirectory(${KERNEL_DIR})
 if (BUILD_TESTING)
+    enable_testing()
     add_subdirectory(${TESTS_DIR})
 endif()
 

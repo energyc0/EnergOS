@@ -4,14 +4,13 @@
 #include <stdint.h>
 
 #include "fs.h"
-#include "kassert.h"
 #include "kernel/fd.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
 #include "portable/kernel_config.h"
 #include "portable/scheduler.h"
 #include "portable/time.h"
-#include "string.h"
+#include "util/string.h"
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
@@ -125,9 +124,35 @@ static uint32_t Syscall_Write(int fd, const void *buf, size_t len) {
   return Write_Fd(fd, buf, len);
 }
 
+static int Copy_User_String(char *dst, size_t dst_size, const char *src) {
+  if (dst == 0 || src == 0 || dst_size == 0) return 0;
+
+  uintptr_t start = (uintptr_t)src;
+  for (size_t i = 0; i < dst_size; i++) {
+    if (i > UINTPTR_MAX - start) return 0;
+
+    const void *address = (const void *)(start + i);
+    if (!Is_User_Readable_Buffer(address, 1)) return 0;
+
+    dst[i] = *(const char *)address;
+    if (dst[i] == '\0') return 1;
+  }
+
+  return 0;
+}
+
 static uint32_t Syscall_Open(const char *path, int flags) {
-  char path_buf[SYSCALL_MAX_STRING_LEN];
-  strlcpy(path_buf, path, sizeof(path_buf));
+  if (path == 0) return (uint32_t)-1;
+  char path_buf[SYSCALL_MAX_STRING_SIZE];
+  if (!Is_User_Readable_Buffer(path, sizeof(path_buf))) {
+    if (!Copy_User_String(path_buf, sizeof(path_buf), path))
+      return (uint32_t)-1;
+  } else {
+    size_t len = strnlen(path, SYSCALL_MAX_STRING_SIZE);
+    // Cannot proccess very long string
+    if (len >= SYSCALL_MAX_STRING_SIZE) return (uint32_t)-1;
+    strlcpy(path_buf, path, len + 1);
+  }
 
   struct fs_file *file = FS_Open(path_buf, flags);
   if (file == 0) return (uint32_t)-1;

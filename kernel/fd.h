@@ -7,6 +7,7 @@
     Low level file descriptor management for kernel.
     Using global file descriptor table, each task can allocate a file descriptor
     and use it to read/write data.
+    User can free stdin, stdout and stderr file descriptors.
 */
 
 #include <stdint.h>

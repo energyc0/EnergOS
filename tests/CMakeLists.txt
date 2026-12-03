@@ -18,7 +18,8 @@ target_include_directories(TEST_PORT PUBLIC
 )
 
 function(add_qemu_test target)
-  add_executable(${target} ${ARGN})
+  cmake_parse_arguments(TEST "NO_PORT_LIB" "" "" ${ARGN})
+  add_executable(${target} ${TEST_UNPARSED_ARGUMENTS})
 
   target_include_directories(${target} PRIVATE
     "${PROJECT_SOURCE_DIR}"
@@ -28,7 +29,7 @@ function(add_qemu_test target)
     "${TESTS_DIR}/hardware"
   )
 
-  target_link_libraries(${target} PRIVATE
+  set(TEST_LIBRARIES
     TEST_PORT
     PORT_LIB
     USER
@@ -36,6 +37,10 @@ function(add_qemu_test target)
     UTILITY
     ${TOOLCHAIN_RUNTIME_LIBRARY}
   )
+  if(TEST_NO_PORT_LIB)
+    list(REMOVE_ITEM TEST_LIBRARIES PORT_LIB)
+  endif()
+  target_link_libraries(${target} PRIVATE ${TEST_LIBRARIES})
 
   target_compile_options(${target} PRIVATE
     -ffreestanding
@@ -76,10 +81,43 @@ add_qemu_test(task_tests
 target_compile_definitions(task_tests PRIVATE ENERGOS_QEMU)
 
 add_qemu_test(sync_tests
+  NO_PORT_LIB
   sync_tests.c
-  hardware/qemu_port.c
   "${PROJECT_SOURCE_DIR}/kernel/sync.c"
+  "${PROJECT_SOURCE_DIR}/kernel/task.c"
+  "${PROJECT_SOURCE_DIR}/portable/stm32f411re/context_switch.S"
+  "${PROJECT_SOURCE_DIR}/portable/stm32f411re/task.c"
+  hardware/stm32f411re/sync_startup.S
 )
-target_compile_definitions(sync_tests PRIVATE ENERGOS_QEMU)
+
+add_qemu_test(user_syscall_tests
+  user_syscall_tests.c
+  "${PROJECT_SOURCE_DIR}/user/syscall.c"
+)
+
+add_qemu_test(syscall_handler_tests
+  syscall_handler_tests.c
+  "${PROJECT_SOURCE_DIR}/kernel/syscall.c"
+)
+target_include_directories(syscall_handler_tests PRIVATE
+  "${PROJECT_SOURCE_DIR}/middleware")
+
+add_qemu_test(slab_tests
+  slab_tests.c
+  "${PROJECT_SOURCE_DIR}/util/slab.c"
+)
+
+add_qemu_test(fd_tests
+  fd_tests.c
+  "${PROJECT_SOURCE_DIR}/kernel/fd.c"
+)
+target_include_directories(fd_tests PRIVATE "${PROJECT_SOURCE_DIR}/middleware")
+
+add_qemu_test(fs_tests
+  fs_tests.c
+  "${PROJECT_SOURCE_DIR}/middleware/fs_lfs.c"
+)
+target_include_directories(fs_tests PRIVATE "${PROJECT_SOURCE_DIR}/middleware")
+target_link_libraries(fs_tests PRIVATE LFS)
 
 add_subdirectory(hardware)

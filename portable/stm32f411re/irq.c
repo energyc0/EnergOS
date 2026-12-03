@@ -45,6 +45,18 @@ static void Read_Registers(handler_frame_t *regs) {
   pUART_Send_String((uint8_t *)"\r\n");
 }
 
+static void Delete_Task_Elegantly(const char *msg, task_t *t) {
+  if (msg) pUART_Send_String((const uint8_t *)msg);
+  if (t) {
+    pUART_Send_String((const uint8_t *)"Delete task with TID = ");
+    pUART_Send_Int(t->tid);
+    pUART_Send_String((const uint8_t *)"\n\r");
+    Task_Delete(t);
+  } else {
+    pUART_Send_String((const uint8_t *)"NULL current task\n\r");
+  }
+}
+
 extern void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
                             uint32_t arg2, uint32_t arg3, uint32_t *ret);
 
@@ -89,10 +101,9 @@ void HardFault_Handler(void) {
 }
 
 void HardFault_Handler_C(handler_frame_t *regs) {
-  pUART_Send_String((uint8_t *)"Hard Fault Detected!\r\n");
   Read_Registers(regs);
-
-  while (1);
+  Delete_Task_Elegantly("Hard Fault Detected!\r\n", Get_Current_Task());
+  pPend_Task_Switch();
 }
 
 uint32_t pIRQ_Save(void) {
@@ -162,8 +173,9 @@ void MemFault_Handler(void) {
 }
 
 void MemFault_Handler_C(handler_frame_t *regs) {
+  task_t *task = Get_Current_Task();
+  const char *msg = "MemFault\n\r";
 #ifdef DEBUG
-  pUART_Send_String((uint8_t *)"Memory violation!\n\r");
   Read_Registers(regs);
 
   uint32_t g_fault_status = SCB->CFSR;    // Configurable Fault Status Register
@@ -184,14 +196,8 @@ void MemFault_Handler_C(handler_frame_t *regs) {
     pUART_Send_String((uint8_t *)"Data access violation\r\n");
   if (g_fault_status & (1 << 3))
     pUART_Send_String((uint8_t *)"Access violation on an EXC_RETURN\r\n");
-
-  while ((1)) {
-  }
-#else
-  (void)regs;
-  const char *msg = "MemFault\n\r";
-  Task_Delete(Get_Current_Task());
-  pUART_Send_String((const uint8_t *)msg);
-  pPend_Task_Switch();
 #endif
+  (void)regs;
+  Delete_Task_Elegantly(msg, task);
+  pPend_Task_Switch();
 }

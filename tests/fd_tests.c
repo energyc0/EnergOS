@@ -1,0 +1,212 @@
+#include <stdint.h>
+
+#include "kernel/fd.h"
+#include "kernel/sync.h"
+#include "kernel/task.h"
+#include "kernel/typedefs.h"
+#include "test_support.h"
+
+static task_t task_a;
+static task_t task_b;
+static task_t *current_task;
+static void *last_context;
+static void *last_buffer;
+static const void *last_const_buffer;
+static size_t last_length;
+static uint32_t queue_write_calls;
+static uint32_t direct_write_calls;
+static uint32_t read_calls;
+static int file_read_result = 5;
+static int file_write_result = 6;
+
+struct fs_file;
+
+task_t *Get_Current_Task(void) { return current_task; }
+
+sync_result_t Kernel_Mutex_Lock(mutex_t *mutex) {
+  return mutex == 0 ? S_INVALID_ARGUMENT : S_SUCCESS;
+}
+
+sync_result_t Kernel_Mutex_Unlock(mutex_t *mutex) {
+  return mutex == 0 ? S_INVALID_ARGUMENT : S_SUCCESS;
+}
+
+int FS_Read(struct fs_file *file, void *buf, size_t len) {
+  last_context = file;
+  last_buffer = buf;
+  last_length = len;
+  read_calls++;
+  return file_read_result;
+}
+
+int FS_Write(struct fs_file *file, const void *buf, size_t len) {
+  last_context = file;
+  last_const_buffer = buf;
+  last_length = len;
+  return file_write_result;
+}
+
+uint32_t Uart_Queue_Write_Buffer(const void *buf, size_t len) {
+  last_buffer = (void *)buf;
+  last_length = len;
+  queue_write_calls++;
+  return (uint32_t)len;
+}
+
+uint32_t Uart_Write_Direct(const void *buf, size_t len) {
+  last_const_buffer = buf;
+  last_length = len;
+  direct_write_calls++;
+  return (uint32_t)len;
+}
+
+uint32_t pUART_Receive(uint8_t *buf, size_t len, uint32_t timeout_ms) {
+  (void)timeout_ms;
+  last_buffer = buf;
+  last_length = len;
+  read_calls++;
+  return (uint32_t)len;
+}
+
+static void Test_Standard_Descriptors(void) {
+  uint8_t input[4];
+  const char output[] = "out";
+
+  TEST_CHECK(Get_Type_Fd(FD_STDIN) == FD_TYPE_UART_QUEUE);
+  TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_UART_QUEUE);
+  TEST_CHECK(Get_Type_Fd(FD_STDERR) == FD_TYPE_UART_DIRECT);
+  TEST_CHECK(Get_Context_Fd(FD_STDOUT) == 0);
+
+  read_calls = 0;
+  TEST_CHECK(Read_Fd(FD_STDIN, input, sizeof(input)) == sizeof(input));
+  TEST_CHECK(last_buffer == input && last_length == sizeof(input));
+  TEST_CHECK(read_calls == 1);
+  TEST_CHECK(Read_Fd(FD_STDOUT, input, sizeof(input)) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(FD_STDIN, output, sizeof(output)) == UINT32_MAX);
+
+  queue_write_calls = 0;
+  direct_write_calls = 0;
+  TEST_CHECK(Write_Fd(FD_STDOUT, output, sizeof(output)) == sizeof(output));
+  TEST_CHECK(queue_write_calls == 1 && direct_write_calls == 0);
+  TEST_CHECK(Write_Fd(FD_STDERR, output, sizeof(output)) == sizeof(output));
+  TEST_CHECK(direct_write_calls == 1 && queue_write_calls == 1);
+  TEST_CHECK(last_const_buffer == output && last_length == sizeof(output));
+  TEST_CHECK(Free_Fd(FD_STDIN) == 0);
+  TEST_CHECK(Get_Type_Fd(FD_STDIN) == FD_TYPE_INVALID);
+  TEST_CHECK(Read_Fd(FD_STDIN, input, sizeof(input)) == UINT32_MAX);
+  TEST_CHECK(Free_Fd(FD_STDOUT) == 0);
+  TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_INVALID);
+  TEST_CHECK(Write_Fd(FD_STDOUT, output, sizeof(output)) == UINT32_MAX);
+  TEST_CHECK(Free_Fd(FD_STDERR) == 0);
+  TEST_CHECK(Get_Type_Fd(FD_STDERR) == FD_TYPE_INVALID);
+  TEST_CHECK(Write_Fd(FD_STDERR, output, sizeof(output)) == UINT32_MAX);
+
+  Init_Fd_Table();
+  TEST_CHECK(Get_Type_Fd(FD_STDIN) == FD_TYPE_UART_QUEUE);
+  TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_UART_QUEUE);
+  TEST_CHECK(Get_Type_Fd(FD_STDERR) == FD_TYPE_UART_DIRECT);
+}
+
+static void Test_Allocated_Descriptors(void) {
+  uint8_t bytes[8];
+  int context = 27;
+
+  TEST_CHECK(Alloc_Fd(FD_TYPE_INVALID, FDFL_READABLE, &context) == -1);
+  TEST_CHECK(Alloc_Fd((enum fd_type)99, FDFL_READABLE, &context) == -1);
+  current_task = 0;
+  TEST_CHECK(Alloc_Fd(FD_TYPE_FILE, FDFL_READABLE, &context) == -1);
+  current_task = &task_a;
+
+  int fd = Alloc_Fd(FD_TYPE_FILE, FDFL_READABLE | FDFL_WRITABLE, &context);
+  TEST_CHECK(fd == 3);
+  TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_FILE);
+  TEST_CHECK(Get_Context_Fd(fd) == &context);
+  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == (uint32_t)file_read_result);
+  TEST_CHECK(last_context == &context && last_buffer == bytes);
+  TEST_CHECK(last_length == sizeof(bytes));
+  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == (uint32_t)file_write_result);
+  TEST_CHECK(last_context == &context && last_const_buffer == bytes);
+
+  current_task = &task_b;
+  TEST_CHECK(Get_Context_Fd(fd) == 0);
+  TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
+  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Free_Fd(fd) == -1);
+
+  current_task = &task_a;
+  TEST_CHECK(Read_Fd(fd, 0, 1) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(fd, 0, 1) == UINT32_MAX);
+  TEST_CHECK(Read_Fd(fd, 0, 0) == (uint32_t)file_read_result);
+  TEST_CHECK(last_buffer == 0 && last_length == 0);
+  TEST_CHECK(Free_Fd(fd) == 0);
+  TEST_CHECK(Free_Fd(fd) == -1);
+  TEST_CHECK(Get_Context_Fd(fd) == 0);
+  TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
+  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Free_Fd(-1) == -1);
+  TEST_CHECK(Free_Fd(FD_NUM) == -1);
+  TEST_CHECK(Read_Fd(-1, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(FD_NUM, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Get_Context_Fd(-1) == 0);
+  TEST_CHECK(Get_Type_Fd(FD_NUM) == FD_TYPE_INVALID);
+
+  int read_only = Alloc_Fd(FD_TYPE_FILE, FDFL_READABLE, &context);
+  TEST_CHECK(read_only == 3);
+  TEST_CHECK(Read_Fd(read_only, bytes, sizeof(bytes)) ==
+             (uint32_t)file_read_result);
+  TEST_CHECK(Write_Fd(read_only, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Free_Fd(read_only) == 0);
+
+  int write_only = Alloc_Fd(FD_TYPE_FILE, FDFL_WRITABLE, &context);
+  TEST_CHECK(write_only == 3);
+  TEST_CHECK(Read_Fd(write_only, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(write_only, bytes, sizeof(bytes)) ==
+             (uint32_t)file_write_result);
+  TEST_CHECK(Free_Fd(write_only) == 0);
+
+  int global_fd = Alloc_Fd(FD_TYPE_FILE, FDFL_GLOBAL | FDFL_READABLE, &context);
+  TEST_CHECK(global_fd == 3);
+  current_task = &task_b;
+  TEST_CHECK(Get_Context_Fd(global_fd) == &context);
+  TEST_CHECK(Free_Fd(global_fd) == 0);
+  current_task = &task_a;
+}
+
+static void Test_Exhaustion_And_Standard_Reinitialization(void) {
+  int allocated[FD_NUM];
+  uint32_t count = 0;
+  while (count < FD_NUM) {
+    int fd = Alloc_Fd(FD_TYPE_FILE, 0, 0);
+    if (fd < 0) break;
+    allocated[count++] = fd;
+  }
+  TEST_CHECK(count == FD_NUM - 3);
+  TEST_CHECK(Alloc_Fd(FD_TYPE_FILE, 0, 0) == -1);
+  for (uint32_t i = 0; i < count; i++) TEST_CHECK(Free_Fd(allocated[i]) == 0);
+
+  uint8_t probe;
+  int context = 42;
+  int fd = Alloc_Fd(FD_TYPE_FILE, FDFL_READABLE, &context);
+  TEST_CHECK(fd == 3);
+
+  Init_Fd_Table();
+  TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_FILE);
+  TEST_CHECK(Get_Context_Fd(fd) == &context);
+  TEST_CHECK(Read_Fd(fd, &probe, sizeof(probe)) == (uint32_t)file_read_result);
+  TEST_CHECK(Free_Fd(fd) == 0);
+  TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
+  TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_UART_QUEUE);
+}
+
+int main(void) {
+  task_a.tid = 1;
+  task_b.tid = 2;
+  current_task = &task_a;
+  Init_Fd_Table();
+  Test_Standard_Descriptors();
+  Test_Allocated_Descriptors();
+  Test_Exhaustion_And_Standard_Reinitialization();
+  TEST_PASS("fd tests passed");
+}

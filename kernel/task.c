@@ -11,7 +11,7 @@
 #include "portable/scheduler.h"
 #include "portable/time.h"
 #include "portable/uart.h"
-#include "string.h"
+#include "util/string.h"
 #include "sync.h"
 #include "util/slab.h"
 #include "uart_queue.h"

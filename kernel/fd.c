@@ -94,14 +94,16 @@ void Init_Fd_Table(void) {
   };
   global_fds[FD_STDERR] = (struct fd_entry){
       .type = FD_TYPE_UART_DIRECT,
-      .ops = &uart_que_ops,
+      .ops = &uart_dir_ops,
       .flags = FDFL_USED | FDFL_GLOBAL | FDFL_WRITABLE,
   };
 }
 
 int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context) {
   task_t* task = Get_Current_Task();
-  if (task == 0 || type >= BUFLEN(fd_type_ops)) return -1;
+  if (task == 0 || type <= FD_TYPE_INVALID || type >= BUFLEN(fd_type_ops) ||
+      fd_type_ops[type] == 0)
+    return -1;
   if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
 
   int fd = -1;

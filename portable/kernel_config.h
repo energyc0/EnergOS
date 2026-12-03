@@ -22,7 +22,8 @@
 
 #define LFS_OPEN_FILE_BUF_SIZE 512
 
-#define SYSCALL_MAX_STRING_LEN 128
+// With null-terminator
+#define SYSCALL_MAX_STRING_SIZE 128
 #define TASK_NAME_MAX_LEN 32
 
 #endif

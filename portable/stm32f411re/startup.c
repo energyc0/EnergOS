@@ -79,8 +79,8 @@ static void Configure_MPU_Region(uint8_t number, uint32_t base_address,
 }
 
 void Init_MPU(void) {
-  SCB->SHCSR |=
-      (1 << SCB_SHCSR_BUSFAULTENA_Pos) | (1 << SCB_SHCSR_USGFAULTENA_Pos);
+  SCB->SHCSR |= (SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk |
+                 SCB_SHCSR_MEMFAULTENA_Msk);
 
   HAL_MPU_Disable();
 

@@ -1,10 +1,15 @@
 #include "slab.h"
 
+#include <stdint.h>
+
 int Slab_Init(slab_t* slab, void* memory, size_t memory_size,
               size_t req_obj_size) {
-  if (!slab || !memory || memory_size == 0) {
+  if (!slab || !memory || memory_size == 0 || req_obj_size == 0 ||
+      req_obj_size > SIZE_MAX - (sizeof(void*) - 1)) {
     return -1;
   }
+
+  if ((uintptr_t)memory % _Alignof(struct slab_header) != 0) return -1;
 
   // Align object size
   size_t aligned_size = SLAB_ALIGN(req_obj_size);
@@ -59,10 +64,17 @@ int Slab_Free(slab_t* slab, void* ptr) {
     return 0;
   }
 
-  // Simple check for pointer belonging to this slab
-  if (ptr < (void*)slab->memory ||
-      ptr >= (void*)(slab->memory + slab->capacity * slab->obj_size)) {
+  uintptr_t start = (uintptr_t)slab->memory;
+  uintptr_t address = (uintptr_t)ptr;
+  size_t slab_size = slab->capacity * slab->obj_size;
+  if (address < start || address - start >= slab_size ||
+      (address - start) % slab->obj_size != 0) {
     return 0;
+  }
+
+  for (struct slab_header* free_obj = slab->free_list; free_obj != NULL;
+       free_obj = free_obj->next) {
+    if (free_obj == ptr) return 0;
   }
 
   // Add freed block to the beginning of free list

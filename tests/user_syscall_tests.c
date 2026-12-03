@@ -1,0 +1,120 @@
+#include <stdint.h>
+
+#include "kernel/syscall_defs.h"
+#include "test_support.h"
+#include "user/syscall.h"
+
+static uint32_t captured_syscall;
+static uint32_t captured_args[4];
+static uint32_t result;
+static uint32_t wait_results[3];
+static uint32_t wait_result_count;
+static uint32_t wait_result_index;
+
+uint32_t pSystem_Call(uint32_t sysnum) {
+  captured_syscall = sysnum;
+  return result;
+}
+
+uint32_t pSystem_Call_Arg1(uint32_t sysnum, uint32_t arg0) {
+  captured_syscall = sysnum;
+  captured_args[0] = arg0;
+  if (sysnum == SYSCALL_WAIT && wait_result_index < wait_result_count)
+    return wait_results[wait_result_index++];
+  return result;
+}
+
+uint32_t pSystem_Call_Arg2(uint32_t sysnum, uint32_t arg0, uint32_t arg1) {
+  captured_syscall = sysnum;
+  captured_args[0] = arg0;
+  captured_args[1] = arg1;
+  return result;
+}
+
+uint32_t pSystem_Call_Arg3(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
+                           uint32_t arg2) {
+  captured_syscall = sysnum;
+  captured_args[0] = arg0;
+  captured_args[1] = arg1;
+  captured_args[2] = arg2;
+  return result;
+}
+
+static void Test_Simple_Calls(void) {
+  Yield();
+  TEST_CHECK(captured_syscall == SYSCALL_YIELD);
+  Exit();
+  TEST_CHECK(captured_syscall == SYSCALL_EXIT);
+  Print_Task_List();
+  TEST_CHECK(captured_syscall == SYSCALL_PRINT_TASKS);
+
+  result = 0x1234u;
+  TEST_CHECK(Get_Tick() == result && captured_syscall == SYSCALL_GET_TICK);
+  TEST_CHECK(Get_Tid() == result && captured_syscall == SYSCALL_GET_TID);
+
+  Sleep(27);
+  TEST_CHECK(captured_syscall == SYSCALL_SLEEP && captured_args[0] == 27);
+  TEST_CHECK(Wakeup(81) == result && captured_syscall == SYSCALL_WAKEUP);
+  TEST_CHECK(captured_args[0] == 81);
+  TEST_CHECK(Close(7) == result && captured_syscall == SYSCALL_CLOSE);
+  TEST_CHECK(captured_args[0] == 7);
+}
+
+static void Test_Argument_Calls(void) {
+  char name[] = "worker";
+  char path[] = "/data";
+  uint8_t buffer[8];
+  int parameter = 42;
+  void (*entry)(void *) = (void (*)(void *))0x1234u;
+
+  result = 19;
+  TEST_CHECK(Create(name, entry, &parameter) == result);
+  TEST_CHECK(captured_syscall == SYSCALL_CREATE);
+  TEST_CHECK(captured_args[0] == (uint32_t)name);
+  TEST_CHECK(captured_args[1] == (uint32_t)entry);
+  TEST_CHECK(captured_args[2] == (uint32_t)&parameter);
+
+  TEST_CHECK(Read(3, buffer, sizeof(buffer)) == result);
+  TEST_CHECK(captured_syscall == SYSCALL_READ);
+  TEST_CHECK(captured_args[0] == 3 && captured_args[1] == (uint32_t)buffer);
+  TEST_CHECK(captured_args[2] == sizeof(buffer));
+
+  TEST_CHECK(Write(4, buffer, 5) == result);
+  TEST_CHECK(captured_syscall == SYSCALL_WRITE);
+  TEST_CHECK(captured_args[0] == 4 && captured_args[1] == (uint32_t)buffer);
+  TEST_CHECK(captured_args[2] == 5);
+
+  TEST_CHECK(Open(path, FS_O_RDWR | FS_O_CREAT) == result);
+  TEST_CHECK(captured_syscall == SYSCALL_OPEN);
+  TEST_CHECK(captured_args[0] == (uint32_t)path);
+  TEST_CHECK(captured_args[1] == (FS_O_RDWR | FS_O_CREAT));
+
+  TEST_CHECK(Seek(9, -3, FS_SEEK_END) == (off_t)result);
+  TEST_CHECK(captured_syscall == SYSCALL_SEEK);
+  TEST_CHECK(captured_args[0] == 9 && captured_args[1] == (uint32_t)-3);
+  TEST_CHECK(captured_args[2] == FS_SEEK_END);
+}
+
+static void Test_Wait_Results(void) {
+  wait_results[0] = WAIT_RESULT_PENDING;
+  wait_results[1] = WAIT_RESULT_PENDING;
+  wait_results[2] = WAIT_RESULT_COMPLETE;
+  wait_result_count = 3;
+  wait_result_index = 0;
+  TEST_CHECK(Wait(0x55u) == 0x55u);
+  TEST_CHECK(captured_syscall == SYSCALL_WAIT);
+  TEST_CHECK(captured_args[0] == 0x55u && wait_result_index == 3);
+
+  wait_results[0] = WAIT_RESULT_INVALID;
+  wait_result_count = 1;
+  wait_result_index = 0;
+  TEST_CHECK(Wait(0) == 0);
+  TEST_CHECK(wait_result_index == 1);
+}
+
+int main(void) {
+  Test_Simple_Calls();
+  Test_Argument_Calls();
+  Test_Wait_Results();
+  TEST_PASS("user syscall tests passed");
+}

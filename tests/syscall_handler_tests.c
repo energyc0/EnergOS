@@ -1,0 +1,264 @@
+#include <stdint.h>
+
+#include "fs.h"
+#include "kernel/fd.h"
+#include "kernel/syscall_defs.h"
+#include "kernel/sync.h"
+#include "kernel/task.h"
+#include "test_support.h"
+
+#define USER_RAM_SIZE 128u
+
+uint8_t test_user_ram[USER_RAM_SIZE];
+__asm__(
+    ".global __user_ram_start\n"
+    ".set __user_ram_start, test_user_ram\n"
+    ".global __user_ram_end\n"
+    ".set __user_ram_end, test_user_ram + 128\n"
+    ".global __user_text_start\n"
+    ".set __user_text_start, test_user_ram + 128\n"
+    ".global __user_text_end\n"
+    ".set __user_text_end, test_user_ram + 128\n");
+
+struct fs_file {
+  uint32_t marker;
+};
+
+static task_t current_task;
+static struct fs_file test_file;
+static uint32_t fs_open_calls;
+static uint32_t fd_alloc_calls;
+static uint32_t read_fd_calls;
+static uint32_t write_fd_calls;
+static uint32_t mutex_lock_calls;
+static char opened_path[SYSCALL_MAX_STRING_SIZE];
+static fs_open_flags opened_flags;
+static int allocated_type;
+static fd_entry_flags allocated_flags;
+static void *allocated_context;
+static int captured_fd;
+static void *captured_buffer;
+static const void *captured_const_buffer;
+static size_t captured_length;
+
+mutex_t tasks_mutex = MUTEX_INIT();
+
+task_t *Get_Current_Task(void) { return &current_task; }
+task_t *Get_Task(uint32_t tid) {
+  (void)tid;
+  return 0;
+}
+
+uint32_t Task_Create(const char *name, void (*entry)(void *), void *param,
+                     enum task_privilege privilege) {
+  (void)name;
+  (void)entry;
+  (void)param;
+  (void)privilege;
+  return 0;
+}
+
+void Task_Delete(task_t *task) { (void)task; }
+void Kernel_Print_Tasks(void) {}
+void pPend_Task_Switch(void) {}
+void pSet_Current_Task_Privilege(void) {}
+void pJump_First_Task(void) {}
+uint32_t pSystem_Call(uint32_t sysnum) {
+  (void)sysnum;
+  return 0;
+}
+uint32_t pIRQ_Save(void) { return 0; }
+void pIRQ_Restore(uint32_t state) { (void)state; }
+uint32_t pGet_Tick(void) { return 101; }
+
+sync_result_t Kernel_Mutex_Lock(mutex_t *mutex) {
+  (void)mutex;
+  mutex_lock_calls++;
+  return S_SUCCESS;
+}
+sync_result_t Kernel_Mutex_Unlock(mutex_t *mutex) {
+  (void)mutex;
+  return S_SUCCESS;
+}
+sync_result_t Kernel_Mutex_Try_Lock(mutex_t *mutex) {
+  (void)mutex;
+  return S_SUCCESS;
+}
+sync_result_t Kernel_Semaphore_Wait(semaphore_t *sem) {
+  (void)sem;
+  return S_SUCCESS;
+}
+sync_result_t Kernel_Semaphore_Signal(semaphore_t *sem) {
+  (void)sem;
+  return S_SUCCESS;
+}
+
+uint32_t Read_Fd(int fd, void *buf, size_t len) {
+  captured_fd = fd;
+  captured_buffer = buf;
+  captured_length = len;
+  read_fd_calls++;
+  return 23;
+}
+uint32_t Write_Fd(int fd, const void *buf, size_t len) {
+  captured_fd = fd;
+  captured_const_buffer = buf;
+  captured_length = len;
+  write_fd_calls++;
+  return 17;
+}
+int Free_Fd(int fd) {
+  (void)fd;
+  return 0;
+}
+enum fd_type Get_Type_Fd(int fd) {
+  return fd == 7 ? FD_TYPE_FILE : FD_TYPE_INVALID;
+}
+void *Get_Context_Fd(int fd) { return fd == 7 ? &test_file : 0; }
+int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void *context) {
+  allocated_type = type;
+  allocated_flags = flags;
+  allocated_context = context;
+  fd_alloc_calls++;
+  return 7;
+}
+
+struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
+  size_t i = 0;
+  while (path[i] != '\0' && i < sizeof(opened_path) - 1) {
+    opened_path[i] = path[i];
+    i++;
+  }
+  opened_path[i] = '\0';
+  opened_flags = flags;
+  fs_open_calls++;
+  return &test_file;
+}
+int FS_Close(struct fs_file *file) {
+  (void)file;
+  return 0;
+}
+int FS_Read(struct fs_file *file, void *buf, size_t len) {
+  (void)file;
+  (void)buf;
+  (void)len;
+  return 0;
+}
+int FS_Write(struct fs_file *file, const void *buf, size_t len) {
+  (void)file;
+  (void)buf;
+  (void)len;
+  return 0;
+}
+int FS_Sync(struct fs_file *file) {
+  (void)file;
+  return 0;
+}
+off_t FS_Seek(struct fs_file *file, off_t offset, enum seek_mode whence) {
+  (void)file;
+  (void)offset;
+  (void)whence;
+  return 0;
+}
+
+void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
+                     uint32_t arg2, uint32_t arg3, uint32_t *ret);
+
+static void Test_Open_Path_Bounds(void) {
+  uint32_t result;
+  const char kernel_path[] = "/outside-user-memory";
+
+  test_user_ram[8] = '/';
+  test_user_ram[9] = 'u';
+  test_user_ram[10] = 's';
+  test_user_ram[11] = 'r';
+  test_user_ram[12] = '\0';
+  Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)&test_user_ram[8],
+                  FS_O_RDWR | FS_O_CREAT, 0, 0, &result);
+  TEST_CHECK(result == 7);
+  TEST_CHECK(fs_open_calls == 1 && fd_alloc_calls == 1);
+  TEST_CHECK(opened_path[0] == '/' && opened_path[1] == 'u' &&
+             opened_path[2] == 's' && opened_path[3] == 'r' &&
+             opened_path[4] == '\0');
+  TEST_CHECK(opened_flags == (FS_O_RDWR | FS_O_CREAT));
+  TEST_CHECK(allocated_type == FD_TYPE_FILE);
+  TEST_CHECK(allocated_flags == (FDFL_READABLE | FDFL_WRITABLE));
+  TEST_CHECK(allocated_context == &test_file);
+
+  Syscall_Handler(SYSCALL_OPEN, 0, FS_O_READ, 0, 0, &result);
+  TEST_CHECK(result == UINT32_MAX && fs_open_calls == 1);
+  Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)kernel_path, FS_O_READ, 0,
+                  0, &result);
+  TEST_CHECK(result == UINT32_MAX && fs_open_calls == 1);
+
+  for (uint32_t i = 0; i < USER_RAM_SIZE; i++) test_user_ram[i] = 'x';
+  Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)test_user_ram, FS_O_READ,
+                  0, 0, &result);
+  TEST_CHECK(result == UINT32_MAX && fs_open_calls == 1);
+
+  test_user_ram[USER_RAM_SIZE - 1] = '\0';
+  Syscall_Handler(SYSCALL_OPEN,
+                  (uint32_t)(uintptr_t)&test_user_ram[USER_RAM_SIZE - 1],
+                  FS_O_READ, 0, 0, &result);
+  TEST_CHECK(result == 7 && fs_open_calls == 2);
+  TEST_CHECK(opened_path[0] == '\0');
+}
+
+static void Test_Read_Write_Ranges(void) {
+  uint32_t result;
+  uint8_t external_buffer[8];
+  uint8_t *user_buffer = &test_user_ram[32];
+
+  Syscall_Handler(SYSCALL_READ, 2, (uint32_t)(uintptr_t)user_buffer, 8, 0,
+                  &result);
+  TEST_CHECK(result == 23 && read_fd_calls == 1);
+  TEST_CHECK(captured_fd == 2 && captured_buffer == user_buffer &&
+             captured_length == 8);
+
+  Syscall_Handler(SYSCALL_READ, 2,
+                  (uint32_t)(uintptr_t)&test_user_ram[USER_RAM_SIZE - 1], 2, 0,
+                  &result);
+  TEST_CHECK(result == UINT32_MAX && read_fd_calls == 1);
+  Syscall_Handler(SYSCALL_READ, 2, (uint32_t)(uintptr_t)external_buffer, 1, 0,
+                  &result);
+  TEST_CHECK(result == UINT32_MAX && read_fd_calls == 1);
+
+  Syscall_Handler(SYSCALL_READ, 2, 0, 0, 0, &result);
+  TEST_CHECK(result == 23 && read_fd_calls == 2);
+  TEST_CHECK(captured_buffer == 0 && captured_length == 0);
+
+  Syscall_Handler(SYSCALL_WRITE, 4, (uint32_t)(uintptr_t)user_buffer, 8, 0,
+                  &result);
+  TEST_CHECK(result == 17 && write_fd_calls == 1);
+  TEST_CHECK(captured_fd == 4 && captured_const_buffer == user_buffer &&
+             captured_length == 8);
+  Syscall_Handler(SYSCALL_WRITE, 4,
+                  (uint32_t)(uintptr_t)&test_user_ram[USER_RAM_SIZE - 1], 2, 0,
+                  &result);
+  TEST_CHECK(result == UINT32_MAX && write_fd_calls == 1);
+  Syscall_Handler(SYSCALL_WRITE, 4, (uint32_t)(uintptr_t)external_buffer, 1, 0,
+                  &result);
+  TEST_CHECK(result == UINT32_MAX && write_fd_calls == 1);
+}
+
+static void Test_Synchronization_Pointer_Range(void) {
+  uint32_t result;
+  uint32_t calls_before = mutex_lock_calls;
+  Syscall_Handler(SYSCALL_MUTEX_LOCK, (uint32_t)(uintptr_t)&test_user_ram[16],
+                  0, 0, 0, &result);
+  TEST_CHECK(result == S_SUCCESS && mutex_lock_calls == calls_before + 1);
+
+  Syscall_Handler(SYSCALL_MUTEX_LOCK,
+                  (uint32_t)(uintptr_t)&current_task.task_mutex, 0, 0, 0,
+                  &result);
+  TEST_CHECK(result == S_INVALID_ARGUMENT);
+  TEST_CHECK(mutex_lock_calls == calls_before + 1);
+}
+
+int main(void) {
+  current_task.tid = 5;
+  Test_Open_Path_Bounds();
+  Test_Read_Write_Ranges();
+  Test_Synchronization_Pointer_Range();
+  TEST_PASS("syscall handler tests passed");
+}

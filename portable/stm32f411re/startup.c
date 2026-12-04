@@ -119,8 +119,8 @@ void Reset_Handler() {
 
   kassert(HAL_Init() == HAL_OK);
   GPIO_Init();
-  pSystem_Clock_Config();
-  pUART_Init();
+  kassert(pSystem_Clock_Config());
+  kassert(pUART_Init());
   Init_MPU();
 
   main();

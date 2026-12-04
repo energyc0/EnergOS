@@ -31,33 +31,40 @@ void pPend_Task_Switch(void) {}
 uint32_t pGet_Tick(void) { return 0; }
 uint32_t pSetup_Timer_IRQ(void) { return 1; }
 
-uint32_t pUART_Send(const uint8_t *data, size_t length) {
+uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data,
+                    size_t length) {
+  (void)channel;
   if (data == 0 || length == 0) return 0;
   const uint32_t block[] = {1, (uint32_t)data, (uint32_t)length};
   uint32_t unsent = Semihosting_Call(0x05, block);
   return unsent <= length ? length - unsent : 0;
 }
 
-uint32_t pUART_Send_String(const uint8_t *str) {
+uint32_t pUART_Send_String(uart_channel_t channel, const uint8_t *str) {
+  (void)channel;
   if (str == 0) return 0;
   size_t length = 0;
   while (str[length] != '\0') length++;
   return Semihosting_Call(0x04, str) == 0 ? (uint32_t)length : 0;
 }
 
-uint32_t pUART_Send_Byte(uint8_t byte) {
+uint32_t pUART_Send_Byte(uart_channel_t channel, uint8_t byte) {
+  (void)channel;
   Semihosting_Call(0x03, &byte);
   return 1;
 }
 
-uint32_t pUART_Receive(uint8_t *buf, size_t size, uint32_t timeout_ms) {
+uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t size,
+                       uint32_t timeout_ms) {
+  (void)channel;
   (void)buf;
   (void)size;
   (void)timeout_ms;
   return 0;
 }
 
-static uint32_t Send_Integer(uint32_t value, uint32_t radix, uint8_t prefix) {
+static uint32_t Send_Integer(uart_channel_t channel, uint32_t value,
+                             uint32_t radix, uint8_t prefix) {
   uint8_t buffer[12];
   size_t length = 0;
   do {
@@ -74,21 +81,21 @@ static uint32_t Send_Integer(uint32_t value, uint32_t radix, uint8_t prefix) {
     buffer[length - i - 1] = temp;
   }
   buffer[length] = '\0';
-  return pUART_Send_String(buffer);
+  return pUART_Send_String(channel, buffer);
 }
 
-uint32_t pUART_Send_Hex(uint32_t value) {
+uint32_t pUART_Send_Hex(uart_channel_t channel, uint32_t value) {
   uint8_t buffer[] = "0x00000000";
   for (uint32_t i = 0; i < 8; i++) {
     uint32_t digit = (value >> (4 * (7 - i))) & 0xFu;
     buffer[i + 2] = (uint8_t)(digit < 10 ? '0' + digit : 'A' + digit - 10);
   }
-  return pUART_Send_String(buffer);
+  return pUART_Send_String(channel, buffer);
 }
 
-uint32_t pUART_Send_Int(int32_t value) {
+uint32_t pUART_Send_Int(uart_channel_t channel, int32_t value) {
   uint32_t magnitude = value < 0 ? 0u - (uint32_t)value : (uint32_t)value;
-  return Send_Integer(magnitude, 10, value < 0 ? '-' : 0);
+  return Send_Integer(channel, magnitude, 10, value < 0 ? '-' : 0);
 }
 
 void Uart_Queue_Init(void) {}

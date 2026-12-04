@@ -4,6 +4,9 @@
 
 #include "portable/kernel_config.h"
 
+#define INT_BUFFER_SIZE 12
+#define HEX_BUFFER_SIZE 11
+
 /* Opaque storage for statically allocated mutexes. */
 typedef struct mutex {
   uintptr_t _opaque[4];

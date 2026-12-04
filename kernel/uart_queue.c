@@ -71,7 +71,7 @@ static void Uart_Queue_Task(void* param) {
     }
 
     Kernel_Mutex_Lock(&tx_hardware_mutex);
-    uint32_t sent = pUART_Send_Byte(byte);
+    uint32_t sent = pUART_Send_Byte(UART_CHANNEL_USER, byte);
     Kernel_Mutex_Unlock(&tx_hardware_mutex);
     if (sent == 1) {
       Queue_Consume_Byte();
@@ -116,7 +116,7 @@ uint32_t Uart_Write_Direct(const void* data, size_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
   if (Kernel_Mutex_Lock(&tx_hardware_mutex) != S_SUCCESS) return 0;
 
-  uint32_t written = pUART_Send(data, len);
+  uint32_t written = pUART_Send(UART_CHANNEL_USER, data, len);
   Kernel_Mutex_Unlock(&tx_hardware_mutex);
   return written == UINT32_MAX ? 0 : written;
 }

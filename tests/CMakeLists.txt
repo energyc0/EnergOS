@@ -107,6 +107,11 @@ add_qemu_test(slab_tests
   "${PROJECT_SOURCE_DIR}/util/slab.c"
 )
 
+add_qemu_test(util_tests
+  util_tests.c
+  "${PROJECT_SOURCE_DIR}/util/util.c"
+)
+
 add_qemu_test(fd_tests
   fd_tests.c
   "${PROJECT_SOURCE_DIR}/kernel/fd.c"

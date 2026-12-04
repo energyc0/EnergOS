@@ -62,28 +62,28 @@ void Kernel_Print_Tasks(void) {
     if (task->state == T_UNUSED) continue;
     Kernel_Mutex_Lock(&task->task_mutex);
     if (task->state != T_UNUSED) {
-      pUART_Send_String((const uint8_t *)"Task name: ");
-      pUART_Send_String((const uint8_t *)task->name);
-      pUART_Send_String((const uint8_t *)" ,TID: ");
-      pUART_Send_Int(task->tid);
-      pUART_Send_String((const uint8_t *)" , state: ");
+      pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"Task name: ");
+      pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)task->name);
+      pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)" ,TID: ");
+      pUART_Send_Int(UART_CHANNEL_USER, task->tid);
+      pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)" , state: ");
       switch (task->state) {
         case T_READY:
-          pUART_Send_String((const uint8_t *)"READY");
+          pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"READY");
           break;
         case T_RUNNING:
-          pUART_Send_String((const uint8_t *)"RUNNING");
+          pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"RUNNING");
           break;
         case T_WAITING:
-          pUART_Send_String((const uint8_t *)"WAITING");
+          pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"WAITING");
           break;
         case T_BLOCKED:
-          pUART_Send_String((const uint8_t *)"BLOCKED");
+          pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"BLOCKED");
           break;
         default:
           Panic("Undefined task state");
       }
-      pUART_Send_String((const uint8_t *)"\r\n");
+      pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"\r\n");
     }
     Kernel_Mutex_Unlock(&task->task_mutex);
   }

@@ -1,4 +1,5 @@
 #include "util.h"
+#include "kernel/typedefs.h"
 #include "string.h"
 
 size_t strlen(const char *str) {
@@ -57,18 +58,21 @@ int strncmp(const char *left, const char *right, size_t count) {
 }
 
 size_t strlcpy(char *destination, const char *source, size_t destination_size) {
-  if (destination_size == 0) return 0;
-  --destination_size;
-  size_t len = 0;
-  for (; len < destination_size && source[len] != '\0'; len++) {
-    destination[len] = source[len];
+  size_t len = strlen(source);
+
+  if (destination_size > 0) {
+    const size_t copy_size =
+        len < destination_size - 1 ? len : destination_size - 1;
+    for (size_t i = 0; i < copy_size; ++i) {
+      destination[i] = source[i];
+    }
+    destination[copy_size] = '\0';
   }
-  destination[len] = '\0';
   return len;
 }
 
 size_t itoa(int32_t value, char *destination, size_t destination_size) {
-  char reversed[10];
+  char reversed[INT_BUFFER_SIZE];
   size_t digit_count = 0;
   uint32_t magnitude;
 
@@ -106,7 +110,7 @@ size_t itoa(int32_t value, char *destination, size_t destination_size) {
 
 size_t itox(uint32_t value, char *destination, size_t destination_size) {
   static const char digits[] = "0123456789ABCDEF";
-  const size_t result_length = 10;
+  const size_t result_length = HEX_BUFFER_SIZE - 1;
 
   if (destination_size > 0) {
     size_t output_length = result_length;

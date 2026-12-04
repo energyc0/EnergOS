@@ -23,37 +23,42 @@ typedef struct {
 } handler_frame_t;
 
 static void Read_Registers(handler_frame_t *regs) {
-  pUART_Send_String((uint8_t *)"PC: ");
-  pUART_Send_Hex(regs->pc);
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"PC: ");
+  pUART_Send_Hex(UART_CHANNEL_USER, regs->pc);
 
-  pUART_Send_String((uint8_t *)"\r\nLR: ");
-  pUART_Send_Hex(regs->lr);
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\nLR: ");
+  pUART_Send_Hex(UART_CHANNEL_USER, regs->lr);
 
   pUART_Send_String(
+      UART_CHANNEL_USER,
       (uint8_t *)"\r\nCFSR: ");  // Configurable Fault Status Register
-  pUART_Send_Hex(SCB->CFSR);
+  pUART_Send_Hex(UART_CHANNEL_USER, SCB->CFSR);
 
-  pUART_Send_String((uint8_t *)"\r\nHFSR: ");  // HardFault Status Register
-  pUART_Send_Hex(SCB->HFSR);
+  pUART_Send_String(UART_CHANNEL_USER,
+                    (uint8_t *)"\r\nHFSR: ");  // HardFault Status Register
+  pUART_Send_Hex(UART_CHANNEL_USER, SCB->HFSR);
 
   pUART_Send_String(
+      UART_CHANNEL_USER,
       (uint8_t *)"\r\nMMFAR: ");  // MemManage Fault Address Register
-  pUART_Send_Hex(SCB->MMFAR);
+  pUART_Send_Hex(UART_CHANNEL_USER, SCB->MMFAR);
 
-  pUART_Send_String((uint8_t *)"\r\nBFAR: ");
-  pUART_Send_Hex(SCB->BFAR);  // BusFault Address Register
-  pUART_Send_String((uint8_t *)"\r\n");
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\nBFAR: ");
+  pUART_Send_Hex(UART_CHANNEL_USER, SCB->BFAR);  // BusFault Address Register
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\n");
 }
 
 static void Delete_Task_Elegantly(const char *msg, task_t *t) {
-  if (msg) pUART_Send_String((const uint8_t *)msg);
+  if (msg) pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)msg);
   if (t) {
-    pUART_Send_String((const uint8_t *)"Delete task with TID = ");
-    pUART_Send_Int(t->tid);
-    pUART_Send_String((const uint8_t *)"\n\r");
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (const uint8_t *)"Delete task with TID = ");
+    pUART_Send_Int(UART_CHANNEL_USER, t->tid);
+    pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"\n\r");
     Task_Delete(t);
   } else {
-    pUART_Send_String((const uint8_t *)"NULL current task\n\r");
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (const uint8_t *)"NULL current task\n\r");
   }
 }
 
@@ -182,20 +187,25 @@ void MemFault_Handler_C(handler_frame_t *regs) {
   uint32_t g_fault_address = SCB->MMFAR;  // MemManage Fault Address Register
 
   if (g_fault_status & (1 << 7)) {
-    pUART_Send_String((uint8_t *)"Task violated memory at address: ");
-    pUART_Send_Hex(g_fault_address);
-    pUART_Send_String((uint8_t *)"\r\n");
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (uint8_t *)"Task violated memory at address: ");
+    pUART_Send_Hex(UART_CHANNEL_USER, g_fault_address);
+    pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\n");
   } else {
     pUART_Send_String(
+        UART_CHANNEL_USER,
         (uint8_t *)"Memory violation, but MMFAR is not valid!\r\n");
   }
 
   if (g_fault_status & (1 << 0))
-    pUART_Send_String((uint8_t *)"Instruction access violation\r\n");
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (uint8_t *)"Instruction access violation\r\n");
   if (g_fault_status & (1 << 1))
-    pUART_Send_String((uint8_t *)"Data access violation\r\n");
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (uint8_t *)"Data access violation\r\n");
   if (g_fault_status & (1 << 3))
-    pUART_Send_String((uint8_t *)"Access violation on an EXC_RETURN\r\n");
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (uint8_t *)"Access violation on an EXC_RETURN\r\n");
 #endif
   (void)regs;
   Delete_Task_Elegantly(msg, task);

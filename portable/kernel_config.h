@@ -26,4 +26,10 @@
 #define SYSCALL_MAX_STRING_SIZE 128
 #define TASK_NAME_MAX_LEN 32
 
+// USART for user read/write operations
+#define USART_USER USART2
+
+// USART for transfering files between host and device
+#define USART_FILE USART1
+
 #endif

@@ -4,6 +4,7 @@
 #include "kernel/sync.h"
 #include "kernel/task.h"
 #include "kernel/typedefs.h"
+#include "portable/uart.h"
 #include "test_support.h"
 
 static task_t task_a;
@@ -60,7 +61,9 @@ uint32_t Uart_Write_Direct(const void *buf, size_t len) {
   return (uint32_t)len;
 }
 
-uint32_t pUART_Receive(uint8_t *buf, size_t len, uint32_t timeout_ms) {
+uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t len,
+                       uint32_t timeout_ms) {
+  (void)channel;
   (void)timeout_ms;
   last_buffer = buf;
   last_length = len;

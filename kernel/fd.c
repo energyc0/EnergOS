@@ -34,7 +34,7 @@ static uint32_t Uart_Read(void* context, void* buf, size_t len) {
   if (buf == 0 || len == 0) return 0;
 
   Kernel_Mutex_Lock(&uart_rx_mutex);
-  uint32_t result = pUART_Receive(buf, len, 0);
+  uint32_t result = pUART_Receive(UART_CHANNEL_USER, buf, len, 0);
   Kernel_Mutex_Unlock(&uart_rx_mutex);
   return result;
 }

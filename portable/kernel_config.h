@@ -32,4 +32,11 @@
 // USART for transfering files between host and device
 #define USART_FILE USART1
 
+#define UART_DMA_RX_IRQ_PREEMPT_PRIORITY 0
+#define UART_DMA_RX_IRQ_SUB_PRIORITY 0
+#define UART_DMA_TX_IRQ_PREEMPT_PRIORITY 0
+#define UART_DMA_TX_IRQ_SUB_PRIORITY 0
+#define UART_DMA_RX_BUF_SIZE 256
+#define UART_DMA_TX_BUF_SIZE 256
+
 #endif

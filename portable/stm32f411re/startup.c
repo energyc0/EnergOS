@@ -13,6 +13,10 @@ extern int pUART_Init(void);
 extern void SysTick_Handler(void);
 extern void HardFault_Handler(void);
 extern void MemFault_Handler(void);
+extern void DMA2_Stream2_IRQHandler(void);
+extern void DMA2_Stream7_IRQHandler(void);
+extern void DMA1_Stream5_IRQHandler(void);
+extern void DMA1_Stream6_IRQHandler(void);
 
 extern char _estack;
 
@@ -128,8 +132,16 @@ void Reset_Handler() {
 }
 
 __attribute__((section(".isr_vector"))) const uint32_t* isr_vector[101] = {
-    [0] = (uint32_t*)&_estack,         [1] = (uint32_t*)Reset_Handler,
-    [4] = (uint32_t*)MemFault_Handler, [3] = (uint32_t*)HardFault_Handler,
-    [11] = (uint32_t*)SVC_Handler,     [14] = (uint32_t*)PendSV_Handler,
+    [0] = (uint32_t*)&_estack,
+    [1] = (uint32_t*)Reset_Handler,
+    [4] = (uint32_t*)MemFault_Handler,
+    [3] = (uint32_t*)HardFault_Handler,
+    [11] = (uint32_t*)SVC_Handler,
+    [14] = (uint32_t*)PendSV_Handler,
     [15] = (uint32_t*)SysTick_Handler,
+    [32] = (uint32_t*)DMA1_Stream5_IRQHandler,
+    [33] = (uint32_t*)DMA1_Stream6_IRQHandler,
+    [74] = (uint32_t*)DMA2_Stream2_IRQHandler,
+    [86] = (uint32_t*)DMA2_Stream7_IRQHandler,
+
 };

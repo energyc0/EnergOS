@@ -14,7 +14,7 @@ typedef struct mutex {
 
 /* Opaque storage for statically allocated spinlocks. */
 typedef struct spinlock {
-  uintptr_t _opaque[2];
+  uintptr_t _opaque[3];
 } spinlock_t;
 
 /* Opaque storage for statically allocated semaphores. */
@@ -26,6 +26,38 @@ typedef struct list {
   void* value;
   struct list* next;
 } list_t;
+
+typedef uint32_t event_wait_bits_t;
+
+typedef uint32_t event_flag_bits_t;
+
+#define EVENT_FLAG_NONE ((event_flag_bits_t)0)
+// Wait for all of the bits in the mask to be set,
+// otherwise wait for any of the bits in the mask to be set
+#define EVENT_FLAG_WAIT_ALL ((event_flag_bits_t)1 << 0)
+// Wait for wake and clear wait flags on wake,
+// otherwise wait for wake and do not clear wait flags on wake
+#define EVENT_FLAG_CLEAR_WAKE ((event_flag_bits_t)1 << 1)
+
+#define IS_EVENT_FLAG_WAIT_ANY(flags) (((flags) & EVENT_FLAG_WAIT_ALL) == 0)
+#define IS_EVENT_FLAG_WAIT_ALL(flags) \
+  (((flags) & EVENT_FLAG_WAIT_ALL) == EVENT_FLAG_WAIT_ALL)
+#define IS_EVENT_FLAG_NCLEAR_WAKE(flags) \
+  (((flags) & EVENT_FLAG_CLEAR_WAKE) == 0)
+#define IS_EVENT_FLAG_CLEAR_WAKE(flags) \
+  (((flags) & EVENT_FLAG_CLEAR_WAKE) == EVENT_FLAG_CLEAR_WAKE)
+
+typedef uint32_t event_signal_flag_bits_t;
+
+// Wake all tasks according to the bitmask,
+// otherwise wake only one task according to the bitmask
+#define EVENT_SIGNAL_FLAG_WAKE_ONE ((event_signal_flag_bits_t)1 << 0)
+#define EVENT_SIGNAL_FLAG_NONE ((event_signal_flag_bits_t)0)
+
+#define IS_EVENT_SIGNAL_FLAG_WAKE_ONE(flags) \
+  (((flags) & EVENT_SIGNAL_FLAG_WAKE_ONE) == EVENT_SIGNAL_FLAG_WAKE_ONE)
+#define IS_EVENT_SIGNAL_FLAG_WAKE_ALL(flags) \
+  (((flags) & EVENT_SIGNAL_FLAG_WAKE_ONE) == 0)
 
 typedef struct event {
   uintptr_t _opaque[3];

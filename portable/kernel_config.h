@@ -4,6 +4,10 @@
 // Switch context every CONTEXT_SWITCH_TICKS ticks.
 #define CONTEXT_SWITCH_TICKS 50
 
+#ifndef KERNEL_CORE_COUNT
+#define KERNEL_CORE_COUNT 1
+#endif
+
 #define TASK_STACK_SIZE 512
 #define NTASKS 16
 
@@ -24,7 +28,8 @@
 
 // With null-terminator
 #define SYSCALL_MAX_STRING_SIZE 128
-#define TASK_NAME_MAX_LEN 32
+// With null-terminator
+#define TASK_NAME_MAX_SIZE 32
 
 // USART for user read/write operations
 #define USART_USER USART2

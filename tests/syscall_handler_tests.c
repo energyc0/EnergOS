@@ -5,6 +5,7 @@
 #include "kernel/syscall_defs.h"
 #include "kernel/sync.h"
 #include "kernel/task.h"
+#include "portable/irq.h"
 #include "test_support.h"
 
 #define USER_RAM_SIZE 128u
@@ -69,6 +70,8 @@ uint32_t pSystem_Call(uint32_t sysnum) {
 }
 uint32_t pIRQ_Save(void) { return 0; }
 void pIRQ_Restore(uint32_t state) { (void)state; }
+critical_state_t Enter_Critical(void) { return pIRQ_Save(); }
+void Exit_Critical(critical_state_t state) { pIRQ_Restore(state); }
 uint32_t pGet_Tick(void) { return 101; }
 
 sync_result_t Kernel_Mutex_Lock(mutex_t *mutex) {

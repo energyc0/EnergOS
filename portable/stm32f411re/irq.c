@@ -11,6 +11,10 @@
 #include "syscall.h"
 #include "uart.h"
 
+#if KERNEL_CORE_COUNT != 1
+#error "The STM32F411RE port only supports single-core builds"
+#endif
+
 typedef struct {
   uint32_t r0;
   uint32_t r1;
@@ -117,6 +121,8 @@ uint32_t pIRQ_Save(void) {
   return primask;
 }
 void pIRQ_Restore(uint32_t state) { __set_PRIMASK(state); }
+
+uint32_t pGet_Core_Id(void) { return 0; }
 
 void pDisable_IRQ(void) { __disable_irq(); }
 

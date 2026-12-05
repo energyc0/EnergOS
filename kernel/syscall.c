@@ -67,9 +67,9 @@ static uint32_t Syscall_Wakeup(uint32_t tid) {
     Kernel_Mutex_Unlock(&tasks_mutex);
     return 0;
   }
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   if (task->state == T_WAITING) task->state = T_READY;
-  pIRQ_Restore(irq_state);
+  Exit_Critical(state);
   Kernel_Mutex_Unlock(&tasks_mutex);
   return tid;
 }
@@ -78,10 +78,10 @@ static void Syscall_Sleep(uint32_t ticks) {
   if (ticks == 0) return;
   Kernel_Mutex_Lock(&tasks_mutex);
   task_t *task = Get_Current_Task();
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   task->state = T_WAITING;
   task->wakeup_time = pGet_Tick() + ticks;
-  pIRQ_Restore(irq_state);
+  Exit_Critical(state);
   Kernel_Mutex_Unlock(&tasks_mutex);
   pPend_Task_Switch();
 }
@@ -93,9 +93,9 @@ static uint32_t Syscall_Wait(uint32_t tid) {
   uint32_t result = WAIT_RESULT_INVALID;
   task_t *task = Get_Task(tid);
   if (task) {
-    uint32_t irq_state = pIRQ_Save();
+    critical_state_t critical_state = Enter_Critical();
     enum task_state state = task->state;
-    pIRQ_Restore(irq_state);
+    Exit_Critical(critical_state);
     if (state == T_UNUSED) {
       result = WAIT_RESULT_COMPLETE;
     } else {
@@ -113,9 +113,9 @@ static uint32_t Syscall_Read(int fd, void *buf, size_t len) {
 }
 
 static uint32_t Syscall_Get_Tid() {
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   uint32_t tid = Get_Current_Task()->tid;
-  pIRQ_Restore(irq_state);
+  Exit_Critical(state);
   return tid;
 }
 

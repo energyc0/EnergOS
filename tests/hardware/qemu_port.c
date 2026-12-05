@@ -19,6 +19,7 @@ static uint32_t Semihosting_Call(uint32_t operation, const void *argument) {
 
 uint32_t pIRQ_Save(void) { return 0; }
 void pIRQ_Restore(uint32_t state) { (void)state; }
+uint32_t pGet_Core_Id(void) { return 0; }
 void pDisable_IRQ(void) {}
 void pEnable_IRQ(void) {}
 

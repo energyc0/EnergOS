@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "portable/kernel_config.h"
-#include "sync.h"
+#include "typedefs.h"
 /*
   T_UNUSED - task is not initialized.
   T_READY - task is ready to execute.
@@ -24,7 +24,7 @@ typedef struct task {
   uint32_t *sp;
   enum task_privilege privilege;
   void (*entry)(void *param);
-  char name[TASK_NAME_MAX_LEN + 1];
+  char name[TASK_NAME_MAX_SIZE];
 
   // Public memebers of the task_t struct.
   // These can be accessed by other tasks
@@ -33,7 +33,8 @@ typedef struct task {
   mutex_t task_mutex;    // Mutex to access task data
   uint32_t wakeup_time;  // Time when the task should wake up, in milliseconds
   list_t wait_node;
-  uint32_t wait_mask;
+  event_wait_bits_t wait_mask;
+  event_flag_bits_t wait_flags;
   uint32_t tid;
 } task_t;
 

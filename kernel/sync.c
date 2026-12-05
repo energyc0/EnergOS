@@ -2,7 +2,6 @@
 
 #include <stdatomic.h>
 
-#include "kassert.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
 #include "portable/scheduler.h"
@@ -15,7 +14,8 @@ typedef struct mutex_impl {
 
 typedef struct spinlock_impl {
   atomic_flag locked;
-  task_t* owner;
+  _Atomic(task_t*) owner;
+  uint32_t irq_state;
 } spinlock_impl_t;
 
 typedef struct semaphore_impl {
@@ -25,17 +25,14 @@ typedef struct semaphore_impl {
 } semaphore_impl_t;
 
 typedef struct event_impl {
-  uint32_t flags;
+  event_wait_bits_t mask;
   list_t* wait_head;
   list_t* wait_tail;
 } event_impl_t;
 
 #define GET_MUTEX_IMPL(mtx) (mutex_impl_t*)(mtx)
 #define GET_EVENT_IMPL(event) ((event_impl_t*)(event))
-#define EVENT_AVAILABLE (1u << 0)
-
-extern task_t* current_task;
-extern mutex_t tasks_mutex;
+#define SYNC_EVENT_AVAILABLE (1u << 0)
 
 _Static_assert(sizeof(mutex_impl_t) <= sizeof(mutex_t),
                "mutex storage is too small for its implementation");
@@ -54,11 +51,14 @@ _Static_assert(sizeof(event_impl_t) <= sizeof(event_t),
 _Static_assert(_Alignof(event_t) >= _Alignof(event_impl_t),
                "event storage is not aligned for its implementation");
 
+// Adds the task into the event queue, set its state to T_BLOCKED
 static void Event_Enqueue(event_impl_t* event, task_t* task,
-                          uint32_t wait_mask) {
+                          event_wait_bits_t wait_mask,
+                          event_flag_bits_t wait_flags) {
   task->wait_node.value = task;
   task->wait_node.next = 0;
   task->wait_mask = wait_mask;
+  task->wait_flags = wait_flags;
 
   if (event->wait_tail) {
     event->wait_tail->next = &task->wait_node;
@@ -66,17 +66,28 @@ static void Event_Enqueue(event_impl_t* event, task_t* task,
     event->wait_head = &task->wait_node;
   }
   event->wait_tail = &task->wait_node;
+  task->state = T_BLOCKED;
 }
 
-static task_t* Event_Signal(event_impl_t* event, uint32_t flags) {
-  event->flags |= flags;
+// Releases the tasks from the queue according to the flags.
+// If flag EVENT_SIGNAL_FLAG_WAKE_ONE is set, returns awakened task,
+// otherwise return NULL.
+static task_t* Event_Signal(event_impl_t* event, event_wait_bits_t wait_bits,
+                            event_signal_flag_bits_t signal_flags) {
+  event->mask |= wait_bits;
+  event_wait_bits_t new_mask = event->mask;
 
   list_t* previous = 0;
   list_t* node = event->wait_head;
+  task_t* ret = 0;
   while (node) {
     task_t* task = node->value;
-    uint32_t matched_flags = task->wait_mask & event->flags;
-    if (matched_flags) {
+    list_t* next = node->next;
+    event_wait_bits_t bits = task->wait_mask & event->mask;
+    if (bits == task->wait_mask ||
+        (IS_EVENT_FLAG_WAIT_ANY(task->wait_flags) && bits > 0)) {
+      if (IS_EVENT_FLAG_CLEAR_WAKE(task->wait_flags))
+        new_mask &= ~task->wait_mask;
       if (previous) {
         previous->next = node->next;
       } else {
@@ -84,132 +95,219 @@ static task_t* Event_Signal(event_impl_t* event, uint32_t flags) {
       }
       if (event->wait_tail == node) event->wait_tail = previous;
 
-      event->flags &= ~matched_flags;
       task->wait_node.value = 0;
       task->wait_node.next = 0;
       task->wait_mask = 0;
+      task->wait_flags = EVENT_FLAG_NONE;
       task->state = T_READY;
-      return task;
+      if (IS_EVENT_SIGNAL_FLAG_WAKE_ONE(signal_flags)) {
+        ret = task;
+        break;
+      }
+      node = next;
+    } else {
+      previous = node;
+      node = next;
     }
-
-    previous = node;
-    node = node->next;
   }
-  return 0;
+  event->mask = new_mask;
+  return ret;
+}
+
+static event_wait_bits_t Event_Clear_Bits(event_impl_t* event,
+                                          event_wait_bits_t bits) {
+  event_flag_bits_t prev_bits = event->mask;
+  event->mask &= ~bits;
+  return prev_bits;
+}
+
+sync_result_t Kernel_Event_Wait(event_t* evt, event_wait_bits_t mask,
+                                event_flag_bits_t flags) {
+  if (!evt || mask == 0) return S_INVALID_ARGUMENT;
+  critical_state_t state = Enter_Critical();
+  event_impl_t* impl = GET_EVENT_IMPL(evt);
+  event_flag_bits_t bits = impl->mask & mask;
+  if (bits == mask || (IS_EVENT_FLAG_WAIT_ANY(flags) && bits > 0)) {
+    if (IS_EVENT_FLAG_CLEAR_WAKE(flags)) impl->mask &= ~mask;
+    Exit_Critical(state);
+    return S_SUCCESS;
+  }
+
+  task_t* task = Get_Current_Task();
+  if (!task) {
+    Exit_Critical(state);
+    return S_DEADTASK;
+  }
+  Event_Enqueue(impl, task, mask, flags);
+  Exit_Critical(state);
+  pPend_Task_Switch();
+  return S_SUCCESS;
+}
+
+sync_result_t Kernel_Event_Signal(event_t* evt, event_wait_bits_t mask,
+                                  event_signal_flag_bits_t signal_flags) {
+  if (!evt || mask == 0) return S_INVALID_ARGUMENT;
+  critical_state_t state = Enter_Critical();
+  event_impl_t* impl = GET_EVENT_IMPL(evt);
+  Event_Signal(impl, mask, signal_flags);
+  Exit_Critical(state);
+  return S_SUCCESS;
+}
+
+event_wait_bits_t Kernel_Event_Clear_Bits(event_t* evt,
+                                          event_wait_bits_t mask) {
+  if (!evt) return 0;
+  critical_state_t state = Enter_Critical();
+  event_wait_bits_t prev_bits = Event_Clear_Bits(GET_EVENT_IMPL(evt), mask);
+  Exit_Critical(state);
+  return prev_bits;
 }
 
 sync_result_t Spinlock_Lock(spinlock_t* lck) {
   if (lck == 0) return S_INVALID_ARGUMENT;
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
+  uint32_t irq_state = pIRQ_Save();
+  task_t* task = Get_Current_Task();
+  if (!task) {
+    pIRQ_Restore(irq_state);
+    return S_DEADTASK;
+  }
+  if (atomic_load_explicit(&impl->owner, memory_order_relaxed) == task) {
+    pIRQ_Restore(irq_state);
+    return S_REENTER;
+  }
   while (
       atomic_flag_test_and_set_explicit(&impl->locked, memory_order_acquire));
-  impl->owner = current_task;
+  atomic_store_explicit(&impl->owner, task, memory_order_relaxed);
+  impl->irq_state = irq_state;
   return S_SUCCESS;
 }
 
 sync_result_t Spinlock_Unlock(spinlock_t* lck) {
   if (lck == 0) return S_INVALID_ARGUMENT;
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
-  impl->owner = 0;
+  uint32_t irq_state = pIRQ_Save();
+  task_t* task = Get_Current_Task();
+  if (!task ||
+      atomic_load_explicit(&impl->owner, memory_order_relaxed) != task) {
+    pIRQ_Restore(irq_state);
+    return S_NOT_OWNER;
+  }
+  uint32_t lock_irq_state = impl->irq_state;
+  atomic_store_explicit(&impl->owner, 0, memory_order_relaxed);
   atomic_flag_clear_explicit(&impl->locked, memory_order_release);
+  pIRQ_Restore(lock_irq_state);
   return S_SUCCESS;
 }
 
 sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   task_t* task = Get_Current_Task();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
 
-  if (impl->owner == task) {
-    pIRQ_Restore(irq_state);
-    return S_REENTER;
-  }
-
   if (impl->owner == 0) {
     impl->owner = task;
-    GET_EVENT_IMPL(&impl->event)->flags &= ~EVENT_AVAILABLE;
-    pIRQ_Restore(irq_state);
+    Exit_Critical(state);
     return S_SUCCESS;
   }
 
-  task->state = T_BLOCKED;
-  Event_Enqueue(GET_EVENT_IMPL(&impl->event), task, EVENT_AVAILABLE);
-  pIRQ_Restore(irq_state);
+  if (impl->owner == task) {
+    Exit_Critical(state);
+    return S_REENTER;
+  }
+  if (!task || impl->owner->state == T_UNUSED) {
+    Exit_Critical(state);
+    return S_DEADTASK;
+  }
+
+  Event_Enqueue(GET_EVENT_IMPL(&impl->event), task, SYNC_EVENT_AVAILABLE,
+                EVENT_FLAG_NONE);
+  Exit_Critical(state);
   pPend_Task_Switch();
   return S_SUCCESS;
 }
 
 sync_result_t Kernel_Mutex_Unlock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
   sync_result_t res;
   if (impl->owner == Get_Current_Task()) {
-    event_impl_t* event = GET_EVENT_IMPL(&impl->event);
-    task_t* task = Event_Signal(event, EVENT_AVAILABLE);
+    task_t* task =
+        Event_Signal(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE,
+                     EVENT_SIGNAL_FLAG_WAKE_ONE);
     if (task) {
       impl->owner = task;
     } else {
       impl->owner = 0;
-      event->flags |= EVENT_AVAILABLE;
+      Event_Clear_Bits(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE);
     }
     res = S_SUCCESS;
   } else {
     res = S_NOT_OWNER;
   }
-  pIRQ_Restore(irq_state);
+  Exit_Critical(state);
   return res;
 }
 
 sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
-  uint32_t irq_state = pIRQ_Save();
-  // It may be set after mutex_unlock()
+  critical_state_t state = Enter_Critical();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
-  if (impl->owner == Get_Current_Task()) {
-    pIRQ_Restore(irq_state);
-    return S_REENTER;
-  }
+  task_t* task = Get_Current_Task();
   if (impl->owner == 0) {
-    impl->owner = current_task;
-    GET_EVENT_IMPL(&impl->event)->flags &= ~EVENT_AVAILABLE;
-    pIRQ_Restore(irq_state);
+    impl->owner = task;
+    Exit_Critical(state);
     return S_SUCCESS;
   }
-  pIRQ_Restore(irq_state);
+  if (impl->owner == task) {
+    Exit_Critical(state);
+    return S_REENTER;
+  }
+  if (!task || impl->owner->state == T_UNUSED) {
+    Exit_Critical(state);
+    return S_DEADTASK;
+  }
+  Exit_Critical(state);
   return S_BUSY;
 }
 
 sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem) {
   if (sem == 0) return S_INVALID_ARGUMENT;
   semaphore_impl_t* impl = (semaphore_impl_t*)sem;
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   task_t* task = Get_Current_Task();
   int32_t value = atomic_load(&impl->value);
   if (value > 0) {
     atomic_fetch_sub(&impl->value, 1);
-    if (value == 1) GET_EVENT_IMPL(&impl->event)->flags &= ~EVENT_AVAILABLE;
-    pIRQ_Restore(irq_state);
+    if (value == 1)
+      Event_Clear_Bits(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE);
+    Exit_Critical(state);
     return S_SUCCESS;
   }
 
-  task->state = T_BLOCKED;
-  Event_Enqueue(GET_EVENT_IMPL(&impl->event), task, EVENT_AVAILABLE);
-  pIRQ_Restore(irq_state);
+  if (!task) {
+    Exit_Critical(state);
+    return S_DEADTASK;
+  }
+  Event_Enqueue(GET_EVENT_IMPL(&impl->event), task, SYNC_EVENT_AVAILABLE,
+                EVENT_FLAG_NONE);
+  Exit_Critical(state);
   pPend_Task_Switch();
   return S_SUCCESS;
 }
 sync_result_t Kernel_Semaphore_Signal(semaphore_t* sem) {
   if (sem == 0) return S_INVALID_ARGUMENT;
   semaphore_impl_t* impl = (semaphore_impl_t*)sem;
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   int32_t value = atomic_load(&impl->value);
   int32_t limit = atomic_load(&impl->limit);
   if (value < limit &&
-      !Event_Signal(GET_EVENT_IMPL(&impl->event), EVENT_AVAILABLE)) {
+      !Event_Signal(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE,
+                    EVENT_SIGNAL_FLAG_WAKE_ONE)) {
     atomic_store(&impl->value, value + 1);
   }
-  pIRQ_Restore(irq_state);
+  Exit_Critical(state);
   return S_SUCCESS;
 }

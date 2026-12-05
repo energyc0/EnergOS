@@ -3,6 +3,7 @@ syscall.c
 task.c
 uart_queue.c
 sync.c
+critical.c
 fd.c
 )
 

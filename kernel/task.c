@@ -44,11 +44,11 @@ static void Alarm_Task(void *param) {
     Kernel_Mutex_Lock(&tasks_mutex);
     for (uint32_t i = 0; i < NTASKS; i++) {
       task_t *task = &tasks[i];
-      uint32_t irq_state = pIRQ_Save();
+      critical_state_t state = Enter_Critical();
       if (task->state == T_WAITING && task->wakeup_time <= pGet_Tick()) {
         task->state = T_READY;
       }
-      pIRQ_Restore(irq_state);
+      Exit_Critical(state);
     }
     Kernel_Mutex_Unlock(&tasks_mutex);
     pPend_Task_Switch();
@@ -116,6 +116,7 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
   task->wait_node.value = 0;
   task->wait_node.next = 0;
   task->wait_mask = 0;
+  task->wait_flags = EVENT_FLAG_NONE;
   task->wakeup_time = 0;
 }
 
@@ -147,13 +148,13 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
 void Task_Delete(task_t *task) {
   if (!task) return;
 
-  uint32_t irq_state = pIRQ_Save();
+  critical_state_t state = Enter_Critical();
   if (task->state != T_UNUSED) {
     task->state = T_UNUSED;
     task_count--;
     if (task != current_task) Slab_Free(&tasks_slab, task);
   }
-  pIRQ_Restore(irq_state);
+  Exit_Critical(state);
 }
 
 void Scheduler_Switch(void) {
@@ -177,7 +178,7 @@ void Scheduler_Switch(void) {
         current_task->state = T_READY;
       next_task->state = T_RUNNING;
 
-      uint32_t irq_state = pIRQ_Save();
+      critical_state_t state = Enter_Critical();
       Kernel_Mutex_Unlock(&next_task->task_mutex);
       Kernel_Mutex_Unlock(&tasks_mutex);
       current_task = next_task;
@@ -185,7 +186,7 @@ void Scheduler_Switch(void) {
           previous_task->state == T_UNUSED) {
         Slab_Free(&tasks_slab, previous_task);
       }
-      pIRQ_Restore(irq_state);
+      Exit_Critical(state);
       return;
     }
     Kernel_Mutex_Unlock(&tasks[idx].task_mutex);

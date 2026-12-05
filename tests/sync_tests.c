@@ -13,7 +13,10 @@
 extern task_t *current_task;
 
 static mutex_t test_mutex = MUTEX_INIT();
+static spinlock_t test_spinlock = SPINLOCK_INIT();
 static semaphore_t test_semaphore = SEMAPHORE_INIT(1);
+static event_t test_event = {0};
+static event_t test_wait_all_event = {0};
 static volatile uint32_t shared_value;
 static volatile uint32_t owner_holds_mutex;
 static volatile uint32_t waiter_attempted_mutex;
@@ -21,6 +24,9 @@ static volatile uint32_t waiter_acquired_mutex;
 static volatile uint32_t waiter_changed_data;
 static volatile uint32_t waiter_attempted_semaphore;
 static volatile uint32_t waiter_acquired_semaphore;
+static volatile uint32_t event_first_woken;
+static volatile uint32_t event_second_woken;
+static volatile uint32_t wait_all_event_woken;
 
 void Exit(void) { TEST_EXIT(2); }
 
@@ -51,6 +57,9 @@ static void Waiter_Task(void *param) {
   (void)param;
   TEST_CHECK(owner_holds_mutex == 1);
   TEST_CHECK(Kernel_Mutex_Try_Lock(&test_mutex) == S_BUSY);
+  uint32_t irq_state = pIRQ_Save();
+  pIRQ_Restore(irq_state);
+  TEST_CHECK(irq_state == 0);
   TEST_CHECK(Kernel_Mutex_Unlock(&test_mutex) == S_NOT_OWNER);
 
   waiter_attempted_mutex = 1;
@@ -66,12 +75,79 @@ static void Waiter_Task(void *param) {
   waiter_acquired_semaphore = 1;
   TEST_CHECK(shared_value == 2);
 
-  pPend_Task_Switch();
-  TEST_EXIT(3);
+  while (1) pPend_Task_Switch();
+}
+
+static void Event_Waiter_Task(void *param) {
+  uint32_t wake_bit = (uint32_t)(uintptr_t)param;
+  for (uint32_t generation = 0; generation < 2; generation++) {
+    TEST_CHECK(Kernel_Event_Wait(&test_event, 1, EVENT_FLAG_CLEAR_WAKE) ==
+               S_SUCCESS);
+    if (generation == 0) {
+      event_first_woken |= wake_bit;
+    } else {
+      event_second_woken |= wake_bit;
+    }
+  }
+  while (1) pPend_Task_Switch();
+}
+
+static void Wait_All_Event_Task(void *param) {
+  (void)param;
+  TEST_CHECK(Kernel_Event_Wait(
+                 &test_wait_all_event, 3,
+                 EVENT_FLAG_WAIT_ALL | EVENT_FLAG_CLEAR_WAKE) == S_SUCCESS);
+  wait_all_event_woken = 1;
+  while (1) pPend_Task_Switch();
+}
+
+static void Event_Waiter_One(void *param) {
+  (void)param;
+  Event_Waiter_Task((void *)(uintptr_t)1);
+}
+
+static void Event_Waiter_Two(void *param) {
+  (void)param;
+  Event_Waiter_Task((void *)(uintptr_t)2);
+}
+
+static void Test_Event_Immediate_Cases(void) {
+  static event_t event = {0};
+
+  TEST_CHECK(Kernel_Event_Wait(0, 1, EVENT_FLAG_NONE) == S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Event_Wait(&event, 0, EVENT_FLAG_NONE) ==
+             S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Event_Signal(0, 1, EVENT_SIGNAL_FLAG_WAKE_ONE) ==
+             S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Event_Signal(&event, 0, EVENT_SIGNAL_FLAG_WAKE_ONE) ==
+             S_INVALID_ARGUMENT);
+
+  TEST_CHECK(Kernel_Event_Signal(&event, 3,
+                                 (event_signal_flag_bits_t)0) ==
+             S_SUCCESS);
+  TEST_CHECK(Kernel_Event_Wait(&event, 3, EVENT_FLAG_WAIT_ALL) == S_SUCCESS);
+  TEST_CHECK(Kernel_Event_Clear_Bits(&event, 0) == 3);
+  TEST_CHECK(Kernel_Event_Wait(&event, 1, EVENT_FLAG_CLEAR_WAKE) == S_SUCCESS);
+  TEST_CHECK(Kernel_Event_Clear_Bits(&event, 0) == 2);
+
+  TEST_CHECK(Kernel_Event_Signal(&event, 1,
+                                 (event_signal_flag_bits_t)0) ==
+             S_SUCCESS);
+  TEST_CHECK(Kernel_Event_Wait(&event, 3, EVENT_FLAG_NONE) == S_SUCCESS);
+  TEST_CHECK(Kernel_Event_Clear_Bits(&event, 0) == 3);
+  TEST_CHECK(Kernel_Event_Wait(
+                 &event, 3, EVENT_FLAG_WAIT_ALL | EVENT_FLAG_CLEAR_WAKE) ==
+             S_SUCCESS);
+  TEST_CHECK(Kernel_Event_Clear_Bits(&event, 0) == 0);
 }
 
 static void Owner_Task(void *param) {
   (void)param;
+  TEST_CHECK(Spinlock_Unlock(&test_spinlock) == S_NOT_OWNER);
+  TEST_CHECK(Spinlock_Lock(&test_spinlock) == S_SUCCESS);
+  TEST_CHECK(Spinlock_Lock(&test_spinlock) == S_REENTER);
+  TEST_CHECK(Spinlock_Unlock(&test_spinlock) == S_SUCCESS);
+
   TEST_CHECK(Kernel_Mutex_Lock(&test_mutex) == S_SUCCESS);
   TEST_CHECK(Kernel_Mutex_Lock(&test_mutex) == S_REENTER);
   TEST_CHECK(Kernel_Semaphore_Wait(&test_semaphore) == S_SUCCESS);
@@ -101,6 +177,29 @@ static void Owner_Task(void *param) {
   pPend_Task_Switch();
 
   TEST_CHECK(waiter_acquired_semaphore == 1);
+  TEST_CHECK(Kernel_Event_Signal(&test_event, 1,
+                                 EVENT_SIGNAL_FLAG_WAKE_ONE) == S_SUCCESS);
+  pPend_Task_Switch();
+  TEST_CHECK(event_first_woken == 1 || event_first_woken == 2);
+
+  TEST_CHECK(Kernel_Event_Signal(&test_event, 1,
+                                 EVENT_SIGNAL_FLAG_WAKE_ONE) == S_SUCCESS);
+  pPend_Task_Switch();
+  TEST_CHECK(event_first_woken == 3);
+
+  TEST_CHECK(Kernel_Event_Signal(&test_event, 1,
+                                 (event_signal_flag_bits_t)0) == S_SUCCESS);
+  pPend_Task_Switch();
+  TEST_CHECK(event_second_woken == 3);
+
+  TEST_CHECK(Kernel_Event_Signal(&test_wait_all_event, 1,
+                                 (event_signal_flag_bits_t)0) == S_SUCCESS);
+  pPend_Task_Switch();
+  TEST_CHECK(wait_all_event_woken == 0);
+  TEST_CHECK(Kernel_Event_Signal(&test_wait_all_event, 2,
+                                 (event_signal_flag_bits_t)0) == S_SUCCESS);
+  pPend_Task_Switch();
+  TEST_CHECK(wait_all_event_woken == 1);
   TEST_PASS("sync tests passed with real task switching");
 }
 
@@ -116,10 +215,18 @@ int main(void) {
   TEST_CHECK(Kernel_Mutex_Try_Lock(0) == S_INVALID_ARGUMENT);
   TEST_CHECK(Kernel_Semaphore_Wait(0) == S_INVALID_ARGUMENT);
   TEST_CHECK(Kernel_Semaphore_Signal(0) == S_INVALID_ARGUMENT);
+  Test_Event_Immediate_Cases();
 
   uint32_t owner_tid = Task_Create("sync_owner", Owner_Task, 0, T_KERNEL);
   uint32_t waiter_tid = Task_Create("sync_waiter", Waiter_Task, 0, T_KERNEL);
-  TEST_CHECK(owner_tid != 0 && waiter_tid != 0);
+  uint32_t event_waiter_one_tid =
+      Task_Create("event_waiter_one", Event_Waiter_One, 0, T_KERNEL);
+  uint32_t event_waiter_two_tid =
+      Task_Create("event_waiter_two", Event_Waiter_Two, 0, T_KERNEL);
+  uint32_t wait_all_event_tid =
+      Task_Create("wait_all_event", Wait_All_Event_Task, 0, T_KERNEL);
+  TEST_CHECK(owner_tid != 0 && waiter_tid != 0 && event_waiter_one_tid != 0 &&
+             event_waiter_two_tid != 0 && wait_all_event_tid != 0);
 
   current_task = Get_Task(owner_tid);
   TEST_CHECK(current_task != 0);

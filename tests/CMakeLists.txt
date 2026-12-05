@@ -75,6 +75,7 @@ enable_testing()
 add_qemu_test(task_tests
   task_tests.c
   hardware/qemu_port.c
+  "${PROJECT_SOURCE_DIR}/kernel/critical.c"
   "${PROJECT_SOURCE_DIR}/kernel/task.c"
   "${PROJECT_SOURCE_DIR}/kernel/sync.c"
 )
@@ -83,6 +84,7 @@ target_compile_definitions(task_tests PRIVATE ENERGOS_QEMU)
 add_qemu_test(sync_tests
   NO_PORT_LIB
   sync_tests.c
+  "${PROJECT_SOURCE_DIR}/kernel/critical.c"
   "${PROJECT_SOURCE_DIR}/kernel/sync.c"
   "${PROJECT_SOURCE_DIR}/kernel/task.c"
   "${PROJECT_SOURCE_DIR}/portable/stm32f411re/context_switch.S"

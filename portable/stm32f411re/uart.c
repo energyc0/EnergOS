@@ -262,6 +262,35 @@ uint32_t pUART_Send_Int(uart_channel_t channel, int32_t value) {
   return pUART_Send_String(channel, (const uint8_t *)buffer);
 }
 
+uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf,
+                        size_t size) {
+  UART_HandleTypeDef *handler = Get_UART_Handle(channel);
+  if (handler == 0) return 0;
+  if (HAL_UART_Transmit_DMA(handler, buf, size) != HAL_OK) {
+    return 0;
+  }
+  return size;
+}
+
+uint32_t pUART_Receive_DMA(uart_channel_t channel, uint8_t *buf, size_t size) {
+  UART_HandleTypeDef *handler = Get_UART_Handle(channel);
+  if (handler == 0) return 0;
+  if (HAL_UART_Receive_DMA(handler, buf, size) != HAL_OK) {
+    return 0;
+  }
+  return size;
+}
+
+uint32_t pUART_Receive_DMA_ToIdle(uart_channel_t channel, uint8_t *buf,
+                                  size_t size) {
+  UART_HandleTypeDef *handler = Get_UART_Handle(channel);
+  if (handler == 0) return 0;
+  if (HAL_UARTEx_ReceiveToIdle_DMA(handler, buf, size) != HAL_OK) {
+    return 0;
+  }
+  return size;
+}
+
 // void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {}
 
 // void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {}

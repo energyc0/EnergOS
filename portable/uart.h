@@ -33,4 +33,12 @@ uint32_t pUART_Send_Hex(uart_channel_t channel, uint32_t value);
 // Send the integer as a signed decimal string.
 uint32_t pUART_Send_Int(uart_channel_t channel, int32_t value);
 
+uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf,
+                        size_t size);
+
+uint32_t pUART_Receive_DMA(uart_channel_t channel, uint8_t *buf, size_t size);
+
+uint32_t pUART_Receive_DMA_ToIdle(uart_channel_t channel, uint8_t *buf,
+                                  size_t size);
+
 #endif

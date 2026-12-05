@@ -30,10 +30,23 @@ static int Is_User_Range(const void *buf, size_t len, uintptr_t region_start,
          len <= region_end - start;
 }
 
+static int Ranges_Overlap(const void *first, size_t first_size,
+                          const void *second, size_t second_size) {
+  uintptr_t first_start = (uintptr_t)first;
+  uintptr_t second_start = (uintptr_t)second;
+  if (first_start <= second_start)
+    return second_start - first_start < first_size;
+  return first_start - second_start < second_size;
+}
+
 static int Is_User_Writable_Buffer(const void *buf, size_t len) {
   uintptr_t user_start = (uintptr_t)&__user_ram_start;
   uintptr_t user_end = (uintptr_t)&__user_ram_end;
   return Is_User_Range(buf, len, user_start, user_end);
+}
+
+static int Is_Aligned(const void *buf, size_t alignment) {
+  return (uintptr_t)buf % alignment == 0;
 }
 
 static int Is_User_Readable_Buffer(const void *buf, size_t len) {
@@ -213,6 +226,44 @@ static uint32_t Syscall_Semaphore_Wait(semaphore_t *sem) {
   return Kernel_Semaphore_Wait(sem);
 }
 
+static uint32_t Syscall_Event_Wait(event_t *evt, event_wait_bits_t mask,
+                                   event_flag_bits_t wait_flags) {
+  if (!Is_User_Writable_Buffer(evt, sizeof(event_t)) ||
+      !Is_Aligned(evt, _Alignof(event_t))) {
+    return S_INVALID_ARGUMENT;
+  }
+  return Kernel_Event_Wait(evt, mask, wait_flags);
+}
+
+static uint32_t Syscall_Event_Signal(event_t *evt, event_wait_bits_t mask,
+                                     event_signal_flag_bits_t signal_flags) {
+  if (!Is_User_Writable_Buffer(evt, sizeof(event_t)) ||
+      !Is_Aligned(evt, _Alignof(event_t))) {
+    return S_INVALID_ARGUMENT;
+  }
+  return Kernel_Event_Signal(evt, mask, signal_flags);
+}
+
+static uint32_t Syscall_Event_Clear_Bits(event_t *evt, event_wait_bits_t mask,
+                                         event_wait_bits_t *previous_mask) {
+  if (!Is_User_Writable_Buffer(evt, sizeof(event_t)) ||
+      !Is_Aligned(evt, _Alignof(event_t))) {
+    return S_INVALID_ARGUMENT;
+  }
+  if (previous_mask) {
+    if (!Is_User_Writable_Buffer(previous_mask, sizeof(*previous_mask)) ||
+        !Is_Aligned(previous_mask, _Alignof(event_wait_bits_t)) ||
+        Ranges_Overlap(evt, sizeof(*evt), previous_mask,
+                       sizeof(*previous_mask))) {
+      return S_INVALID_ARGUMENT;
+    }
+    *previous_mask = Kernel_Event_Clear_Bits(evt, mask);
+  } else {
+    Kernel_Event_Clear_Bits(evt, mask);
+  }
+  return S_SUCCESS;
+}
+
 void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
                      uint32_t arg2, uint32_t arg3, uint32_t *ret) {
   (void)arg3;
@@ -260,6 +311,16 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       break;
     case SYSCALL_SEMAPHORE_SIGNAL:
       *ret = Syscall_Semaphore_Signal((semaphore_t *)arg0);
+      break;
+    case SYSCALL_EVENT_WAIT:
+      *ret = Syscall_Event_Wait((event_t *)arg0, arg1, arg2);
+      break;
+    case SYSCALL_EVENT_SIGNAL:
+      *ret = Syscall_Event_Signal((event_t *)arg0, arg1, arg2);
+      break;
+    case SYSCALL_EVENT_CLEAR_BITS:
+      *ret = Syscall_Event_Clear_Bits((event_t *)arg0, arg1,
+                                      (event_wait_bits_t *)arg2);
       break;
     case SYSCALL_GET_TICK:
       *ret = pGet_Tick();

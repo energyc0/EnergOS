@@ -2,6 +2,7 @@
 
 #include "kernel/syscall_defs.h"
 #include "test_support.h"
+#include "user/sync.h"
 #include "user/syscall.h"
 
 static uint32_t captured_syscall;
@@ -112,9 +113,35 @@ static void Test_Wait_Results(void) {
   TEST_CHECK(wait_result_index == 1);
 }
 
+static void Test_Event_Calls(void) {
+  event_t event = {0};
+  event_wait_bits_t previous_mask = 0;
+  const event_wait_bits_t mask = 0x5u;
+  const event_flag_bits_t wait_flags = EVENT_FLAG_WAIT_ALL;
+  const event_signal_flag_bits_t signal_flags = EVENT_SIGNAL_FLAG_WAKE_ONE;
+
+  result = S_SUCCESS;
+  TEST_CHECK(Event_Wait(&event, mask, wait_flags) == S_SUCCESS);
+  TEST_CHECK(captured_syscall == SYSCALL_EVENT_WAIT);
+  TEST_CHECK(captured_args[0] == (uint32_t)(uintptr_t)&event);
+  TEST_CHECK(captured_args[1] == mask && captured_args[2] == wait_flags);
+
+  TEST_CHECK(Event_Signal(&event, mask, signal_flags) == S_SUCCESS);
+  TEST_CHECK(captured_syscall == SYSCALL_EVENT_SIGNAL);
+  TEST_CHECK(captured_args[0] == (uint32_t)(uintptr_t)&event);
+  TEST_CHECK(captured_args[1] == mask && captured_args[2] == signal_flags);
+
+  TEST_CHECK(Event_Clear_Bits(&event, mask, &previous_mask) == S_SUCCESS);
+  TEST_CHECK(captured_syscall == SYSCALL_EVENT_CLEAR_BITS);
+  TEST_CHECK(captured_args[0] == (uint32_t)(uintptr_t)&event);
+  TEST_CHECK(captured_args[1] == mask);
+  TEST_CHECK(captured_args[2] == (uint32_t)(uintptr_t)&previous_mask);
+}
+
 int main(void) {
   Test_Simple_Calls();
   Test_Argument_Calls();
   Test_Wait_Results();
+  Test_Event_Calls();
   TEST_PASS("user syscall tests passed");
 }

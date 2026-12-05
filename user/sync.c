@@ -22,3 +22,20 @@ sync_result_t Semaphore_Wait(semaphore_t* sem) {
 sync_result_t Semaphore_Signal(semaphore_t* sem) {
   return pSystem_Call_Arg1(SYSCALL_SEMAPHORE_SIGNAL, (uint32_t)sem);
 }
+
+sync_result_t Event_Wait(event_t* evt, event_wait_bits_t mask,
+                         event_flag_bits_t wait_flags) {
+  return pSystem_Call_Arg3(SYSCALL_EVENT_WAIT, (uint32_t)evt, mask, wait_flags);
+}
+
+sync_result_t Event_Signal(event_t* evt, event_wait_bits_t mask,
+                           event_signal_flag_bits_t signal_flags) {
+  return pSystem_Call_Arg3(SYSCALL_EVENT_SIGNAL, (uint32_t)evt, mask,
+                           signal_flags);
+}
+
+sync_result_t Event_Clear_Bits(event_t* evt, event_wait_bits_t mask,
+                               event_wait_bits_t* previous_mask) {
+  return pSystem_Call_Arg3(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)evt, mask,
+                           (uint32_t)previous_mask);
+}

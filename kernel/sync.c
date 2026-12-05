@@ -134,10 +134,6 @@ sync_result_t Kernel_Event_Wait(event_t* evt, event_wait_bits_t mask,
   }
 
   task_t* task = Get_Current_Task();
-  if (!task) {
-    Exit_Critical(state);
-    return S_DEADTASK;
-  }
   Event_Enqueue(impl, task, mask, flags);
   Exit_Critical(state);
   pPend_Task_Switch();
@@ -168,10 +164,6 @@ sync_result_t Spinlock_Lock(spinlock_t* lck) {
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
   uint32_t irq_state = pIRQ_Save();
   task_t* task = Get_Current_Task();
-  if (!task) {
-    pIRQ_Restore(irq_state);
-    return S_DEADTASK;
-  }
   if (atomic_load_explicit(&impl->owner, memory_order_relaxed) == task) {
     pIRQ_Restore(irq_state);
     return S_REENTER;
@@ -188,8 +180,7 @@ sync_result_t Spinlock_Unlock(spinlock_t* lck) {
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
   uint32_t irq_state = pIRQ_Save();
   task_t* task = Get_Current_Task();
-  if (!task ||
-      atomic_load_explicit(&impl->owner, memory_order_relaxed) != task) {
+  if (atomic_load_explicit(&impl->owner, memory_order_relaxed) != task) {
     pIRQ_Restore(irq_state);
     return S_NOT_OWNER;
   }
@@ -216,7 +207,7 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
     Exit_Critical(state);
     return S_REENTER;
   }
-  if (!task || impl->owner->state == T_UNUSED) {
+  if (impl->owner->state == T_UNUSED) {
     Exit_Critical(state);
     return S_DEADTASK;
   }
@@ -232,13 +223,14 @@ sync_result_t Kernel_Mutex_Unlock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
   critical_state_t state = Enter_Critical();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
+  task_t* task = Get_Current_Task();
   sync_result_t res;
-  if (impl->owner == Get_Current_Task()) {
-    task_t* task =
+  if (impl->owner == task) {
+    task_t* awakened_task =
         Event_Signal(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE,
                      EVENT_SIGNAL_FLAG_WAKE_ONE);
-    if (task) {
-      impl->owner = task;
+    if (awakened_task) {
+      impl->owner = awakened_task;
     } else {
       impl->owner = 0;
       Event_Clear_Bits(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE);
@@ -256,6 +248,7 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
   critical_state_t state = Enter_Critical();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
   task_t* task = Get_Current_Task();
+
   if (impl->owner == 0) {
     impl->owner = task;
     Exit_Critical(state);
@@ -265,7 +258,7 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
     Exit_Critical(state);
     return S_REENTER;
   }
-  if (!task || impl->owner->state == T_UNUSED) {
+  if (impl->owner->state == T_UNUSED) {
     Exit_Critical(state);
     return S_DEADTASK;
   }
@@ -287,10 +280,6 @@ sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem) {
     return S_SUCCESS;
   }
 
-  if (!task) {
-    Exit_Critical(state);
-    return S_DEADTASK;
-  }
   Event_Enqueue(GET_EVENT_IMPL(&impl->event), task, SYNC_EVENT_AVAILABLE,
                 EVENT_FLAG_NONE);
   Exit_Critical(state);

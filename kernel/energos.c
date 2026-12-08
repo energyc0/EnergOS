@@ -1,8 +1,13 @@
+#include <stdint.h>
+#include "kernel/sync.h"
 #include "kernel/typedefs.h"
 #include "fs.h"
+#include "file_rx_tx.h"
 #include "kassert.h"
 #include "task.h"
+#include "uart.h"
 #include "user/file_opener.h"
+#include "string.h"
 
 /*
 static const char task_message_1[] __attribute__((section(".user_rodata"))) =
@@ -18,13 +23,33 @@ static const struct msg_and_time arg2
                                                 .sleep_time = 400};
 */
 
+static void DMA_Task(void *param) {
+  (void)param;
+  semaphore_binary_t sem = SEMAPHORE_BINARY_INIT();
+  kassert(Kernel_Semaphore_Binary_Take(&sem) == S_SUCCESS);
+  char msg[] = "Hello!\n\r";
+  size_t msg_size = strlen(msg);
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"1\n\r");
+  kassert(pUART_Send_DMA(UART_CHANNEL_USER, (uint8_t *)msg, msg_size, &sem) ==
+          msg_size);
+  kassert(Kernel_Semaphore_Binary_Take(&sem) == S_SUCCESS);
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"2\n\r");
+  msg[0] = 'B';
+  kassert(pUART_Send_DMA(UART_CHANNEL_USER, (uint8_t *)msg, msg_size, &sem) ==
+          msg_size);
+  kassert(Kernel_Semaphore_Binary_Take(&sem) == S_SUCCESS);
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"3\n\r");
+  pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"DMA complete\n\r");
+}
+
 void main() {
   // Task_Create("p1", Printer, (void *)&arg1, T_USER);
   // Task_Create("p2", Printer, (void *)&arg2, T_USER);
   //   Task_Create("bad_task", Bad_Task, 0, T_USER);
   //   Task_Create("Shell", Shell_Start, 0, T_USER);
   kassert(FS_Init() == 0);
-
-  Task_Create("File_Opener", File_Opener, 0, T_USER);
+  File_RX_TX_Init();
+  // Task_Create("File_Opener", File_Opener, 0, T_USER);
+  kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL) != 0);
   Scheduler_Start();
 }

@@ -3,6 +3,11 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "kernel/sync.h"
+
+/*
+ All the functions in the header are priviliged.
+*/
 
 typedef enum uart_channel {
   UART_CHANNEL_USER = 0,
@@ -33,12 +38,22 @@ uint32_t pUART_Send_Hex(uart_channel_t channel, uint32_t value);
 // Send the integer as a signed decimal string.
 uint32_t pUART_Send_Int(uart_channel_t channel, int32_t value);
 
-uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf,
-                        size_t size);
+// DMA calls are asynchronous. Pass a fresh SEMAPHORE_BINARY_INIT() semaphore
+// per call. The API takes its initial token before starting; completion gives
+// it back. Take it after a successful call to wait.
+uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
+                        semaphore_binary_t *sem);
 
-uint32_t pUART_Receive_DMA(uart_channel_t channel, uint8_t *buf, size_t size);
+// Starts receiving exactly size bytes using DMA.
+uint32_t pUART_Receive_DMA(uart_channel_t channel, uint8_t *buf, size_t size,
+                           semaphore_binary_t *sem);
 
+// Starts receiving using DMA until the buffer fills or the UART becomes idle.
+// The number of bytes received is written to *received (must not be NULL) after
+// the semaphore is given. The semaphore is given when the receive completes or
+// an error occurs.
 uint32_t pUART_Receive_DMA_ToIdle(uart_channel_t channel, uint8_t *buf,
-                                  size_t size);
+                                  size_t size, semaphore_binary_t *sem,
+                                  size_t *received);
 
 #endif

@@ -42,9 +42,9 @@ _Static_assert(sizeof(spinlock_impl_t) <= sizeof(spinlock_t),
                "spinlock storage is too small for its implementation");
 _Static_assert(_Alignof(spinlock_t) >= _Alignof(spinlock_impl_t),
                "spinlock storage is not aligned for its implementation");
-_Static_assert(sizeof(semaphore_impl_t) <= sizeof(semaphore_t),
+_Static_assert(sizeof(semaphore_impl_t) <= sizeof(semaphore_counter_t),
                "semaphore storage is too small for its implementation");
-_Static_assert(_Alignof(semaphore_t) >= _Alignof(semaphore_impl_t),
+_Static_assert(_Alignof(semaphore_counter_t) >= _Alignof(semaphore_impl_t),
                "semaphore storage is not aligned for its implementation");
 _Static_assert(sizeof(event_impl_t) <= sizeof(event_t),
                "event storage is too small for its implementation");
@@ -266,12 +266,14 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
   return S_BUSY;
 }
 
-sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem) {
+sync_result_t Kernel_Semaphore_Counter_Take(semaphore_counter_t* sem) {
   if (sem == 0) return S_INVALID_ARGUMENT;
   semaphore_impl_t* impl = (semaphore_impl_t*)sem;
+
   critical_state_t state = Enter_Critical();
   task_t* task = Get_Current_Task();
   int32_t value = atomic_load(&impl->value);
+
   if (value > 0) {
     atomic_fetch_sub(&impl->value, 1);
     if (value == 1)
@@ -284,19 +286,32 @@ sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem) {
                 EVENT_FLAG_NONE);
   Exit_Critical(state);
   pPend_Task_Switch();
+
   return S_SUCCESS;
 }
-sync_result_t Kernel_Semaphore_Signal(semaphore_t* sem) {
+
+sync_result_t Kernel_Semaphore_Counter_Give(semaphore_counter_t* sem) {
   if (sem == 0) return S_INVALID_ARGUMENT;
   semaphore_impl_t* impl = (semaphore_impl_t*)sem;
+
   critical_state_t state = Enter_Critical();
   int32_t value = atomic_load(&impl->value);
   int32_t limit = atomic_load(&impl->limit);
+
   if (value < limit &&
       !Event_Signal(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE,
                     EVENT_SIGNAL_FLAG_WAKE_ONE)) {
     atomic_store(&impl->value, value + 1);
   }
+
   Exit_Critical(state);
   return S_SUCCESS;
+}
+
+sync_result_t Kernel_Semaphore_Binary_Take(semaphore_binary_t* sem) {
+  return Kernel_Semaphore_Counter_Take(sem);
+}
+
+sync_result_t Kernel_Semaphore_Binary_Give(semaphore_binary_t* sem) {
+  return Kernel_Semaphore_Counter_Give(sem);
 }

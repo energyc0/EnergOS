@@ -214,16 +214,16 @@ static uint32_t Syscall_Mutex_Try_Lock(mutex_t *mtx) {
   return Kernel_Mutex_Try_Lock(mtx);
 }
 
-static uint32_t Syscall_Semaphore_Signal(semaphore_t *sem) {
-  if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_t)))
+static uint32_t Syscall_Semaphore_Give(semaphore_counter_t *sem) {
+  if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_counter_t)))
     return S_INVALID_ARGUMENT;
-  return Kernel_Semaphore_Signal(sem);
+  return Kernel_Semaphore_Counter_Give(sem);
 }
 
-static uint32_t Syscall_Semaphore_Wait(semaphore_t *sem) {
-  if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_t)))
+static uint32_t Syscall_Semaphore_Take(semaphore_counter_t *sem) {
+  if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_counter_t)))
     return S_INVALID_ARGUMENT;
-  return Kernel_Semaphore_Wait(sem);
+  return Kernel_Semaphore_Counter_Take(sem);
 }
 
 static uint32_t Syscall_Event_Wait(event_t *evt, event_wait_bits_t mask,
@@ -306,11 +306,11 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
     case SYSCALL_WAIT:
       *ret = Syscall_Wait((uint32_t)arg0);
       break;
-    case SYSCALL_SEMAPHORE_WAIT:
-      *ret = Syscall_Semaphore_Wait((semaphore_t *)arg0);
+    case SYSCALL_SEMAPHORE_TAKE:
+      *ret = Syscall_Semaphore_Take((semaphore_counter_t *)arg0);
       break;
-    case SYSCALL_SEMAPHORE_SIGNAL:
-      *ret = Syscall_Semaphore_Signal((semaphore_t *)arg0);
+    case SYSCALL_SEMAPHORE_GIVE:
+      *ret = Syscall_Semaphore_Give((semaphore_counter_t *)arg0);
       break;
     case SYSCALL_EVENT_WAIT:
       *ret = Syscall_Event_Wait((event_t *)arg0, arg1, arg2);

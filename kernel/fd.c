@@ -11,8 +11,6 @@
 #include "portable/uart.h"
 #include "sync.h"
 
-#define BUFLEN(buf) (sizeof(buf) / sizeof(buf[0]))
-
 struct fd_entry {
   uint32_t owner_tid;
   enum fd_type type;

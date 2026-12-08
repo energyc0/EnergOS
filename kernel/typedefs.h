@@ -18,9 +18,22 @@ typedef struct spinlock {
 } spinlock_t;
 
 /* Opaque storage for statically allocated semaphores. */
-typedef struct semaphore {
+struct semaphore {
   uintptr_t _opaque[5];
-} semaphore_t;
+};
+
+typedef struct semaphore semaphore_counter_t;
+typedef struct semaphore semaphore_binary_t;
+
+#define MUTEX_INIT() {0}
+#define SPINLOCK_INIT() {0}
+#define SEMAPHORE_COUNTER_INIT(limit) \
+  {{(uintptr_t)(limit), (uintptr_t)(limit), 0, 0, 0}}
+#define SEMAPHORE_BINARY_INIT() SEMAPHORE_COUNTER_INIT(1)
+
+typedef struct event {
+  uintptr_t _opaque[3];
+} event_t;
 
 typedef struct list {
   void* value;
@@ -59,15 +72,6 @@ typedef uint32_t event_signal_flag_bits_t;
 #define IS_EVENT_SIGNAL_FLAG_WAKE_ALL(flags) \
   (((flags) & EVENT_SIGNAL_FLAG_WAKE_ONE) == 0)
 
-typedef struct event {
-  uintptr_t _opaque[3];
-} event_t;
-
-#define MUTEX_INIT() {0}
-#define SPINLOCK_INIT() {0}
-#define SEMAPHORE_INIT(limit) \
-  {{(uintptr_t)(limit), (uintptr_t)(limit), 0, 0, 0}}
-
 typedef enum {
   S_SUCCESS = 0,
   S_BUSY = 1,
@@ -101,5 +105,7 @@ enum seek_mode {
 };
 
 typedef int32_t off_t;
+
+#define BUFLEN(buf) (sizeof(buf) / sizeof(buf[0]))
 
 #endif

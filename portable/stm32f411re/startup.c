@@ -17,6 +17,8 @@ extern void DMA2_Stream2_IRQHandler(void);
 extern void DMA2_Stream7_IRQHandler(void);
 extern void DMA1_Stream5_IRQHandler(void);
 extern void DMA1_Stream6_IRQHandler(void);
+extern void USART1_IRQHandler(void);
+extern void USART2_IRQHandler(void);
 
 extern char _estack;
 
@@ -141,6 +143,8 @@ __attribute__((section(".isr_vector"))) const uint32_t* isr_vector[101] = {
     [15] = (uint32_t*)SysTick_Handler,
     [32] = (uint32_t*)DMA1_Stream5_IRQHandler,
     [33] = (uint32_t*)DMA1_Stream6_IRQHandler,
+    [53] = (uint32_t*)USART1_IRQHandler,
+    [54] = (uint32_t*)USART2_IRQHandler,
     [74] = (uint32_t*)DMA2_Stream2_IRQHandler,
     [86] = (uint32_t*)DMA2_Stream7_IRQHandler,
 

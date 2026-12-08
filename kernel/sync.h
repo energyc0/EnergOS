@@ -13,8 +13,10 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx);
 sync_result_t Kernel_Mutex_Unlock(mutex_t* mtx);
 sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx);
 
-sync_result_t Kernel_Semaphore_Wait(semaphore_t* sem);
-sync_result_t Kernel_Semaphore_Signal(semaphore_t* sem);
+sync_result_t Kernel_Semaphore_Counter_Take(semaphore_counter_t* sem);
+sync_result_t Kernel_Semaphore_Counter_Give(semaphore_counter_t* sem);
+sync_result_t Kernel_Semaphore_Binary_Take(semaphore_binary_t* sem);
+sync_result_t Kernel_Semaphore_Binary_Give(semaphore_binary_t* sem);
 
 sync_result_t Kernel_Event_Wait(event_t* evt, event_wait_bits_t mask,
                                 event_flag_bits_t wait_flags);

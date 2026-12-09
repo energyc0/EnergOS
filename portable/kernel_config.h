@@ -31,6 +31,9 @@
 // With null-terminator
 #define TASK_NAME_MAX_SIZE 32
 
+#define UART_RX_DMA_BUFFER_SIZE 128u
+#define UART_RX_RING_BUFFER_SIZE 1024u
+
 // USART for user read/write operations
 #define USART_USER USART2
 

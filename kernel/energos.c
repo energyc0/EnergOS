@@ -25,6 +25,7 @@ static const struct msg_and_time arg2
 
 static void DMA_Task(void *param) {
   (void)param;
+  /*
   semaphore_binary_t sem = SEMAPHORE_BINARY_INIT();
   kassert(Kernel_Semaphore_Binary_Take(&sem) == S_SUCCESS);
   char msg[] = "Hello!\n\r";
@@ -40,6 +41,14 @@ static void DMA_Task(void *param) {
   kassert(Kernel_Semaphore_Binary_Take(&sem) == S_SUCCESS);
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"3\n\r");
   pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"DMA complete\n\r");
+  */
+  const size_t size = 128;
+  char buf[size];
+  while (1) {
+    size_t received =
+        pUART_Receive(UART_CHANNEL_USER, (uint8_t *)buf, sizeof(buf));
+    if (received != 0) pUART_Send(UART_CHANNEL_USER, (uint8_t *)buf, received);
+  }
 }
 
 void main() {

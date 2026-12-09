@@ -88,15 +88,7 @@ static uint32_t Syscall_Wakeup(uint32_t tid) {
 }
 
 static void Syscall_Sleep(uint32_t ticks) {
-  if (ticks == 0) return;
-  Kernel_Mutex_Lock(&tasks_mutex);
-  task_t *task = Get_Current_Task();
-  critical_state_t state = Enter_Critical();
-  task->state = T_WAITING;
-  task->wakeup_time = pGet_Tick() + ticks;
-  Exit_Critical(state);
-  Kernel_Mutex_Unlock(&tasks_mutex);
-  pPend_Task_Switch();
+  Kernel_Task_Sleep(ticks);
 }
 
 static uint32_t Syscall_Wait(uint32_t tid) {

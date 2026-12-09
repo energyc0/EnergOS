@@ -1,7 +1,7 @@
 #include <stdint.h>
 
-#include "kernel/ring_buffer.h"
 #include "test_support.h"
+#include "util/ring_buffer.h"
 
 int main(void) {
   static uint8_t storage[4];

@@ -5,6 +5,7 @@
 
 #include "kassert.h"
 #include "kernel_config.h"
+#include "kernel/task.h"
 #include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
 #include "stm32f4xx_hal_cortex.h"
@@ -14,6 +15,8 @@
 #include "stm32f4xx_hal_uart.h"
 #include "stm32f4xx_hal_usart.h"
 #include "sync.h"
+#include "portable/irq.h"
+#include "util/ring_buffer.h"
 #include "util/string.h"
 #include "util/util.h"
 #include "typedefs.h"
@@ -26,21 +29,27 @@
   DMA1_Stream6 -> TX USART2
 */
 
+#define RECEIVE_EVENT_BIT 0x1
+
 struct UART_HandlerDMA {
   UART_HandleTypeDef handler;
 
+  /* RX */
   DMA_HandleTypeDef dma_rx;
-  semaphore_binary_t sem_rx;
-  semaphore_binary_t *callee_sem_rx;
-  char *rx_buf;
-  size_t rx_buf_size;
-  // For HAL_UARTEx_ReceiveToIdle_DMA
-  size_t *rx_callee_received;
+  ring_buffer_t rx_ring_buffer;
+  uint8_t rx_ring_storage[UART_RX_RING_BUFFER_SIZE];
+  uint8_t rx_dma_buffer[UART_RX_DMA_BUFFER_SIZE];
+  size_t rx_dma_position;
+  // mutex to access UART module for reading
+  mutex_t rx_mutex;
+  // semaphore for a task waiting input
+  event_t receive_event;
 
+  /* TX */
   DMA_HandleTypeDef dma_tx;
   semaphore_binary_t sem_tx;
   semaphore_binary_t *callee_sem_tx;
-  char *tx_buf;
+  const uint8_t *tx_buf;
   size_t tx_buf_size;
 
   USART_TypeDef *const usart;
@@ -48,10 +57,8 @@ struct UART_HandlerDMA {
 
 static struct UART_HandlerDMA channel_to_handler[UART_CHANNEL_COUNT] = {
     [UART_CHANNEL_USER] = {.usart = USART_USER,
-                           .sem_rx = SEMAPHORE_BINARY_INIT(),
                            .sem_tx = SEMAPHORE_BINARY_INIT()},
     [UART_CHANNEL_FILE] = {.usart = USART_FILE,
-                           .sem_rx = SEMAPHORE_BINARY_INIT(),
                            .sem_tx = SEMAPHORE_BINARY_INIT()}};
 
 // Return UART handler or NULL on error
@@ -111,6 +118,13 @@ static int UART_DMA_Init(DMA_HandleTypeDef *dma, DMA_Stream_TypeDef *stream,
   return HAL_DMA_Init(dma) == HAL_OK;
 }
 
+static int UART_Start_Rx_DMA(struct UART_HandlerDMA *uart_handler_dma) {
+  uart_handler_dma->rx_dma_position = 0;
+  return HAL_UARTEx_ReceiveToIdle_DMA(
+             &uart_handler_dma->handler, uart_handler_dma->rx_dma_buffer,
+             sizeof(uart_handler_dma->rx_dma_buffer)) == HAL_OK;
+}
+
 static int UART_Common_Init(struct UART_HandlerDMA *uart_handler_dma,
                             uint32_t pin, uint32_t alternate) {
   UART_HandleTypeDef *handler = &uart_handler_dma->handler;
@@ -141,7 +155,7 @@ static int USART1_Init(struct UART_HandlerDMA *uart_handler_dma) {
   __HAL_RCC_DMA2_CLK_ENABLE();
 
   if (!UART_DMA_Init(&uart_handler_dma->dma_rx, DMA2_Stream2, DMA_CHANNEL_4,
-                     DMA_PERIPH_TO_MEMORY, DMA_NORMAL) ||
+                     DMA_PERIPH_TO_MEMORY, DMA_CIRCULAR) ||
       !UART_DMA_Init(&uart_handler_dma->dma_tx, DMA2_Stream7, DMA_CHANNEL_4,
                      DMA_MEMORY_TO_PERIPH, DMA_NORMAL)) {
     return 0;
@@ -170,7 +184,7 @@ static int USART2_Init(struct UART_HandlerDMA *uart_handler_dma) {
   __HAL_RCC_DMA1_CLK_ENABLE();
 
   if (!UART_DMA_Init(&uart_handler_dma->dma_rx, DMA1_Stream5, DMA_CHANNEL_4,
-                     DMA_PERIPH_TO_MEMORY, DMA_NORMAL) ||
+                     DMA_PERIPH_TO_MEMORY, DMA_CIRCULAR) ||
       !UART_DMA_Init(&uart_handler_dma->dma_tx, DMA1_Stream6, DMA_CHANNEL_4,
                      DMA_MEMORY_TO_PERIPH, DMA_NORMAL)) {
     return 0;
@@ -209,11 +223,25 @@ static int UART_Handler_Init(uart_channel_t channel) {
   struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
   if (uart_handler_dma == 0) return -1;
 
+  if (Ring_Buffer_Init(&uart_handler_dma->rx_ring_buffer,
+                       uart_handler_dma->rx_ring_storage,
+                       sizeof(uart_handler_dma->rx_ring_storage)) != 0) {
+    return 0;
+  }
+
   USART_TypeDef *usart = uart_handler_dma->usart;
-  if (usart == USART1) return USART1_Init(uart_handler_dma);
-  if (usart == USART2) return USART2_Init(uart_handler_dma);
-  if (usart == USART6) return USART6_Init(uart_handler_dma);
-  return -1;
+  int initialized;
+  if (usart == USART1) {
+    initialized = USART1_Init(uart_handler_dma);
+  } else if (usart == USART2) {
+    initialized = USART2_Init(uart_handler_dma);
+  } else if (usart == USART6) {
+    initialized = USART6_Init(uart_handler_dma);
+  } else {
+    return -1;
+  }
+  if (!initialized) return initialized;
+  return UART_Start_Rx_DMA(uart_handler_dma);
 }
 
 int pUART_Init(void) {
@@ -247,18 +275,7 @@ uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data,
 }
 
 uint32_t pUART_Send_Byte(uart_channel_t channel, uint8_t byte) {
-  UART_HandleTypeDef *handler = Get_UART_Handle(channel);
-  if (handler == 0) return 0;
-  HAL_StatusTypeDef status =
-      HAL_UART_Transmit(handler, &byte, 1, HAL_MAX_DELAY);
-  switch (status) {
-    case HAL_OK:
-      return 1;
-    case HAL_BUSY:
-      return -1;
-    default:
-      return 0;
-  }
+  return pUART_Send(channel, &byte, 1);
 }
 
 uint32_t pUART_Send_String(uart_channel_t channel, const uint8_t *str) {
@@ -266,25 +283,49 @@ uint32_t pUART_Send_String(uart_channel_t channel, const uint8_t *str) {
   return pUART_Send(channel, str, strlen((const char *)str));
 }
 
-uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t size,
-                       uint32_t timeout_ms) {
-  UART_HandleTypeDef *handler = Get_UART_Handle(channel);
-  if (handler == 0) return 0;
-  if (buf == NULL || size == 0) return 0;
+uint32_t pUART_Receive_Blocking(uart_channel_t channel, uint8_t *buf,
+                                size_t size, uint32_t timeout) {
+  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
+  if (uart_handler_dma == 0 || buf == NULL || size == 0) return 0;
+
+  Kernel_Mutex_Lock(&uart_handler_dma->rx_mutex);
 
   size_t bytes_read = 0;
-  while (bytes_read < size) {
-    size_t remaining = size - bytes_read;
-    uint16_t chunk_size =
-        remaining > UINT16_MAX ? UINT16_MAX : (uint16_t)remaining;
-    HAL_StatusTypeDef status =
-        HAL_UART_Receive(handler, &buf[bytes_read], chunk_size, timeout_ms);
-    if (status == HAL_BUSY || status == HAL_ERROR) return (uint32_t)bytes_read;
+  uint32_t start_tick = HAL_GetTick();
 
-    bytes_read += chunk_size - handler->RxXferCount;
-    if (status != HAL_OK) return (uint32_t)bytes_read;
+  while (HAL_GetTick() - start_tick < timeout) {
+    Kernel_Event_Wait(&uart_handler_dma->receive_event, RECEIVE_EVENT_BIT,
+                      EVENT_FLAG_CLEAR_WAKE);
+    size_t received = Ring_Buffer_Read(&uart_handler_dma->rx_ring_buffer,
+                                       buf + bytes_read, size - bytes_read);
+    bytes_read += received;
+    if (bytes_read >= size) break;
   }
-  return (uint32_t)bytes_read;
+
+  if (Ring_Buffer_Size(&uart_handler_dma->rx_ring_buffer) > 0)
+    Kernel_Event_Signal(&uart_handler_dma->receive_event, RECEIVE_EVENT_BIT,
+                        EVENT_SIGNAL_FLAG_WAKE_ONE);
+  Kernel_Mutex_Unlock(&uart_handler_dma->rx_mutex);
+  return bytes_read;
+}
+
+uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t size) {
+  /* The DMA has started working in circular mode */
+  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
+  if (uart_handler_dma == 0 || buf == NULL || size == 0) return 0;
+
+  Kernel_Mutex_Lock(&uart_handler_dma->rx_mutex);
+  Kernel_Event_Wait(&uart_handler_dma->receive_event, RECEIVE_EVENT_BIT,
+                    EVENT_FLAG_CLEAR_WAKE);
+
+  size_t ret = Ring_Buffer_Read(&uart_handler_dma->rx_ring_buffer, buf, size);
+
+  if (Ring_Buffer_Size(&uart_handler_dma->rx_ring_buffer) > 0)
+    Kernel_Event_Signal(&uart_handler_dma->receive_event, RECEIVE_EVENT_BIT,
+                        EVENT_SIGNAL_FLAG_WAKE_ONE);
+
+  Kernel_Mutex_Unlock(&uart_handler_dma->rx_mutex);
+  return ret;
 }
 
 uint32_t pUART_Send_Hex(uart_channel_t channel, uint32_t value) {
@@ -307,6 +348,8 @@ uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
 
   Kernel_Semaphore_Binary_Take(&uart_handler_dma->sem_tx);
   Kernel_Semaphore_Binary_Take(sem);
+  uart_handler_dma->tx_buf = buf;
+  uart_handler_dma->tx_buf_size = size;
   uart_handler_dma->callee_sem_tx = sem;
   if (HAL_UART_Transmit_DMA(&uart_handler_dma->handler, buf, size) != HAL_OK) {
     uart_handler_dma->callee_sem_tx = 0;
@@ -314,46 +357,6 @@ uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
     Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
     return 0;
   }
-  return size;
-}
-
-uint32_t pUART_Receive_DMA(uart_channel_t channel, uint8_t *buf, size_t size,
-                           semaphore_binary_t *sem) {
-  if (sem == 0 || buf == 0 || size == 0 || size > UINT16_MAX) return 0;
-  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
-  if (uart_handler_dma == 0) return 0;
-
-  Kernel_Semaphore_Binary_Take(&uart_handler_dma->sem_rx);
-  Kernel_Semaphore_Binary_Take(sem);
-  uart_handler_dma->callee_sem_rx = sem;
-  if (HAL_UART_Receive_DMA(&uart_handler_dma->handler, buf, size) != HAL_OK) {
-    uart_handler_dma->callee_sem_rx = 0;
-    Kernel_Semaphore_Binary_Give(sem);
-    Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_rx);
-    return 0;
-  }
-  return size;
-}
-
-uint32_t pUART_Receive_DMA_ToIdle(uart_channel_t channel, uint8_t *buf,
-                                  size_t size, semaphore_binary_t *sem,
-                                  size_t *bytes_received) {
-  if (sem == 0 || buf == 0 || size == 0 || size > UINT16_MAX ||
-      bytes_received == 0)
-    return 0;
-  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
-  if (uart_handler_dma == 0) return 0;
-
-  Kernel_Semaphore_Binary_Take(&uart_handler_dma->sem_rx);
-  Kernel_Semaphore_Binary_Take(sem);
-  if (HAL_UARTEx_ReceiveToIdle_DMA(&uart_handler_dma->handler, buf, size) !=
-      HAL_OK) {
-    Kernel_Semaphore_Binary_Give(sem);
-    Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_rx);
-    return 0;
-  }
-  uart_handler_dma->callee_sem_rx = sem;
-  uart_handler_dma->rx_callee_received = bytes_received;
   return size;
 }
 
@@ -365,16 +368,8 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
   Kernel_Semaphore_Binary_Give(uart_handler_dma->callee_sem_tx);
   Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
   uart_handler_dma->callee_sem_tx = 0;
-}
-
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
-  struct UART_HandlerDMA *uart_handler_dma =
-      Get_UART_Handler_DMA_From_HUART(huart);
-  kassert(uart_handler_dma && "UART_HandlerDMA is NULL in callback");
-  kassert(uart_handler_dma->callee_sem_rx);
-  Kernel_Semaphore_Binary_Give(uart_handler_dma->callee_sem_rx);
-  Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_rx);
-  uart_handler_dma->callee_sem_rx = 0;
+  uart_handler_dma->tx_buf = 0;
+  uart_handler_dma->tx_buf_size = 0;
 }
 
 static void UART_Recover_Rx(struct UART_HandlerDMA *uart_handler_dma) {
@@ -393,12 +388,7 @@ static void UART_Recover_Rx(struct UART_HandlerDMA *uart_handler_dma) {
 
   uart_handler_dma->handler.ErrorCode = HAL_UART_ERROR_NONE;
   uart_handler_dma->handler.gState = HAL_UART_STATE_READY;
-
-  kassert(uart_handler_dma->rx_buf);
-  kassert(uart_handler_dma->rx_buf_size > 0);
-  HAL_UART_Receive_DMA(&uart_handler_dma->handler,
-                       (uint8_t *)uart_handler_dma->rx_buf,
-                       uart_handler_dma->rx_buf_size);
+  kassert(UART_Start_Rx_DMA(uart_handler_dma));
 }
 
 static void UART_Recover_Tx(struct UART_HandlerDMA *uart_handler_dma) {
@@ -411,6 +401,8 @@ static void UART_Recover_Tx(struct UART_HandlerDMA *uart_handler_dma) {
   Kernel_Semaphore_Binary_Give(uart_handler_dma->callee_sem_tx);
   Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
   uart_handler_dma->callee_sem_tx = 0;
+  uart_handler_dma->tx_buf = 0;
+  uart_handler_dma->tx_buf_size = 0;
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
@@ -418,22 +410,51 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
       Get_UART_Handler_DMA_From_HUART(huart);
   kassert(uart_handler_dma && "UART_HandlerDMA is NULL in callback");
   if (huart->ErrorCode & (HAL_UART_ERROR_ORE | HAL_UART_ERROR_PE |
-                          HAL_UART_ERROR_FE | HAL_UART_ERROR_NE)) {
+                          HAL_UART_ERROR_FE | HAL_UART_ERROR_NE) ||
+      ((huart->ErrorCode & HAL_UART_ERROR_DMA) &&
+       uart_handler_dma->dma_rx.State == HAL_DMA_STATE_ERROR)) {
     UART_Recover_Rx(uart_handler_dma);
   }
-  if ((huart->ErrorCode & HAL_UART_ERROR_DMA) ||
-      (huart->gState == HAL_UART_STATE_BUSY_TX)) {
+  if ((huart->ErrorCode & HAL_UART_ERROR_DMA) &&
+      uart_handler_dma->dma_tx.State == HAL_DMA_STATE_ERROR) {
     UART_Recover_Tx(uart_handler_dma);
   }
 }
 
+static void UART_Store_Rx_DMA_Data(struct UART_HandlerDMA *uart_handler_dma,
+                                   uint16_t position,
+                                   HAL_UART_RxEventTypeTypeDef event_type) {
+  size_t stored;
+  if (position >= uart_handler_dma->rx_dma_position) {
+    // No overflow
+    size_t received = position - uart_handler_dma->rx_dma_position;
+    stored = Ring_Buffer_Write(
+        &uart_handler_dma->rx_ring_buffer,
+        uart_handler_dma->rx_dma_buffer + uart_handler_dma->rx_dma_position,
+        received);
+  } else {
+    // Has overflowed
+    size_t first_chunk = (sizeof(uart_handler_dma->rx_dma_buffer) -
+                          uart_handler_dma->rx_dma_position);
+    size_t second_chunk = position;
+    stored = Ring_Buffer_Write(
+        &uart_handler_dma->rx_ring_buffer,
+        uart_handler_dma->rx_dma_buffer + uart_handler_dma->rx_dma_position,
+        first_chunk);
+    stored += Ring_Buffer_Write(&uart_handler_dma->rx_ring_buffer,
+                                uart_handler_dma->rx_dma_buffer, second_chunk);
+  }
+
+  uart_handler_dma->rx_dma_position =
+      (event_type == HAL_UART_RXEVENT_TC) ? 0 : position;
+  if (stored > 0)
+    Kernel_Event_Signal(&uart_handler_dma->receive_event, RECEIVE_EVENT_BIT,
+                        EVENT_SIGNAL_FLAG_WAKE_ONE);
+}
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size) {
-  (void)size;
   struct UART_HandlerDMA *uart_handler_dma =
       Get_UART_Handler_DMA_From_HUART(huart);
-  kassert(uart_handler_dma && "UART_HandlerDMA is NULL in callback");
-  kassert(uart_handler_dma->callee_sem_rx);
-  Kernel_Semaphore_Binary_Give(uart_handler_dma->callee_sem_rx);
-  Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_rx);
-  uart_handler_dma->callee_sem_rx = 0;
+  kassert(uart_handler_dma != 0);
+  UART_Store_Rx_DMA_Data(uart_handler_dma, size,
+                         HAL_UARTEx_GetRxEventType(huart));
 }

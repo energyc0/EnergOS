@@ -34,6 +34,11 @@ static uint32_t write_fd_calls;
 static uint32_t mutex_lock_calls;
 static uint32_t mutex_unlock_calls;
 static uint32_t mutex_try_lock_calls;
+static uint32_t semaphore_take_calls;
+static uint32_t semaphore_give_calls;
+static uint32_t task_sleep_calls;
+static uint32_t captured_sleep_ticks;
+static semaphore_counter_t *captured_semaphore;
 static uint32_t event_wait_calls;
 static uint32_t event_signal_calls;
 static uint32_t event_clear_calls;
@@ -69,6 +74,10 @@ uint32_t Task_Create(const char *name, void (*entry)(void *), void *param,
 }
 
 void Task_Delete(task_t *task) { (void)task; }
+void Kernel_Task_Sleep(uint32_t ticks) {
+  captured_sleep_ticks = ticks;
+  task_sleep_calls++;
+}
 void Kernel_Print_Tasks(void) {}
 void pPend_Task_Switch(void) {}
 void pSet_Current_Task_Privilege(void) {}
@@ -98,12 +107,14 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t *mutex) {
   mutex_try_lock_calls++;
   return S_SUCCESS;
 }
-sync_result_t Kernel_Semaphore_Wait(semaphore_t *sem) {
-  (void)sem;
+sync_result_t Kernel_Semaphore_Counter_Take(semaphore_counter_t *sem) {
+  captured_semaphore = sem;
+  semaphore_take_calls++;
   return S_SUCCESS;
 }
-sync_result_t Kernel_Semaphore_Signal(semaphore_t *sem) {
-  (void)sem;
+sync_result_t Kernel_Semaphore_Counter_Give(semaphore_counter_t *sem) {
+  captured_semaphore = sem;
+  semaphore_give_calls++;
   return S_SUCCESS;
 }
 sync_result_t Kernel_Event_Wait(event_t *evt, event_wait_bits_t mask,
@@ -280,13 +291,15 @@ static void Test_Read_Write_Ranges(void) {
 
 static void Test_Synchronization_Pointer_Range(void) {
   uint32_t result;
+  semaphore_counter_t *user_semaphore =
+      (semaphore_counter_t *)&test_user_ram[16];
   uint32_t calls_before = mutex_lock_calls;
   Syscall_Handler(SYSCALL_MUTEX_LOCK, (uint32_t)(uintptr_t)&test_user_ram[16],
                   0, 0, 0, &result);
   TEST_CHECK(result == S_SUCCESS && mutex_lock_calls == calls_before + 1);
 
-  Syscall_Handler(SYSCALL_MUTEX_UNLOCK,
-                  (uint32_t)(uintptr_t)&test_user_ram[16], 0, 0, 0, &result);
+  Syscall_Handler(SYSCALL_MUTEX_UNLOCK, (uint32_t)(uintptr_t)&test_user_ram[16],
+                  0, 0, 0, &result);
   TEST_CHECK(result == S_SUCCESS && mutex_unlock_calls == 1);
   Syscall_Handler(SYSCALL_MUTEX_TRY_LOCK,
                   (uint32_t)(uintptr_t)&test_user_ram[16], 0, 0, 0, &result);
@@ -305,6 +318,22 @@ static void Test_Synchronization_Pointer_Range(void) {
   TEST_CHECK(result == S_INVALID_ARGUMENT && mutex_unlock_calls == 1);
   Syscall_Handler(SYSCALL_MUTEX_TRY_LOCK, 0, 0, 0, 0, &result);
   TEST_CHECK(result == S_INVALID_ARGUMENT && mutex_try_lock_calls == 1);
+
+  Syscall_Handler(SYSCALL_SEMAPHORE_TAKE,
+                  (uint32_t)(uintptr_t)user_semaphore, 0, 0, 0, &result);
+  TEST_CHECK(result == S_SUCCESS && semaphore_take_calls == 1);
+  TEST_CHECK(captured_semaphore == user_semaphore);
+  Syscall_Handler(SYSCALL_SEMAPHORE_GIVE,
+                  (uint32_t)(uintptr_t)user_semaphore, 0, 0, 0, &result);
+  TEST_CHECK(result == S_SUCCESS && semaphore_give_calls == 1);
+  TEST_CHECK(captured_semaphore == user_semaphore);
+
+  Syscall_Handler(SYSCALL_SEMAPHORE_TAKE,
+                  (uint32_t)(uintptr_t)&current_task.task_mutex, 0, 0, 0,
+                  &result);
+  TEST_CHECK(result == S_INVALID_ARGUMENT && semaphore_take_calls == 1);
+  Syscall_Handler(SYSCALL_SEMAPHORE_GIVE, 0, 0, 0, 0, &result);
+  TEST_CHECK(result == S_INVALID_ARGUMENT && semaphore_give_calls == 1);
 }
 
 static void Test_Event_Syscalls(void) {
@@ -313,8 +342,7 @@ static void Test_Event_Syscalls(void) {
   event_t *partial_event =
       (event_t *)&test_user_ram[USER_RAM_SIZE - sizeof(event_t) + 1];
   event_t *unaligned_event = (event_t *)&test_user_ram[17];
-  event_wait_bits_t *previous_mask =
-      (event_wait_bits_t *)&test_user_ram[64];
+  event_wait_bits_t *previous_mask = (event_wait_bits_t *)&test_user_ram[64];
   uint32_t wait_calls_before = event_wait_calls;
   uint32_t signal_calls_before = event_signal_calls;
   uint32_t clear_calls_before = event_clear_calls;
@@ -334,9 +362,8 @@ static void Test_Event_Syscalls(void) {
                   EVENT_FLAG_NONE, 0, &result);
   TEST_CHECK(result == S_INVALID_ARGUMENT &&
              event_wait_calls == wait_calls_before + 1);
-  Syscall_Handler(SYSCALL_EVENT_WAIT,
-                  (uint32_t)(uintptr_t)unaligned_event, 5, EVENT_FLAG_NONE, 0,
-                  &result);
+  Syscall_Handler(SYSCALL_EVENT_WAIT, (uint32_t)(uintptr_t)unaligned_event, 5,
+                  EVENT_FLAG_NONE, 0, &result);
   TEST_CHECK(result == S_INVALID_ARGUMENT &&
              event_wait_calls == wait_calls_before + 1);
 
@@ -347,24 +374,34 @@ static void Test_Event_Syscalls(void) {
   TEST_CHECK(captured_event == user_event && captured_event_mask == 3 &&
              captured_event_signal_flags == EVENT_SIGNAL_FLAG_WAKE_ONE);
 
-  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event,
-                  3, (uint32_t)(uintptr_t)previous_mask, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && event_clear_calls == clear_calls_before + 1);
+  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
+                  (uint32_t)(uintptr_t)previous_mask, 0, &result);
+  TEST_CHECK(result == S_SUCCESS &&
+             event_clear_calls == clear_calls_before + 1);
   TEST_CHECK(captured_event == user_event && captured_event_mask == 3);
   TEST_CHECK(*previous_mask == 0xA5u);
 
-  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event,
-                  3, (uint32_t)(uintptr_t)&result, 0, &result);
+  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
+                  (uint32_t)(uintptr_t)&result, 0, &result);
   TEST_CHECK(result == S_INVALID_ARGUMENT &&
              event_clear_calls == clear_calls_before + 1);
-  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event,
-                  3, (uint32_t)(uintptr_t)&test_user_ram[17], 0, &result);
+  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
+                  (uint32_t)(uintptr_t)&test_user_ram[17], 0, &result);
   TEST_CHECK(result == S_INVALID_ARGUMENT &&
              event_clear_calls == clear_calls_before + 1);
-  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event,
-                  3, (uint32_t)(uintptr_t)&test_user_ram[65], 0, &result);
+  Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
+                  (uint32_t)(uintptr_t)&test_user_ram[65], 0, &result);
   TEST_CHECK(result == S_INVALID_ARGUMENT &&
              event_clear_calls == clear_calls_before + 1);
+}
+
+static void Test_Sleep_Syscall(void) {
+  uint32_t calls_before = task_sleep_calls;
+  uint32_t result;
+
+  Syscall_Handler(SYSCALL_SLEEP, 7, 0, 0, 0, &result);
+  TEST_CHECK(task_sleep_calls == calls_before + 1);
+  TEST_CHECK(captured_sleep_ticks == 7);
 }
 
 int main(void) {
@@ -373,5 +410,6 @@ int main(void) {
   Test_Read_Write_Ranges();
   Test_Synchronization_Pointer_Range();
   Test_Event_Syscalls();
+  Test_Sleep_Syscall();
   TEST_PASS("syscall handler tests passed");
 }

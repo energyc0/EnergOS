@@ -55,12 +55,10 @@ uint32_t pUART_Send_Byte(uart_channel_t channel, uint8_t byte) {
   return 1;
 }
 
-uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t size,
-                       uint32_t timeout_ms) {
+uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t size) {
   (void)channel;
   (void)buf;
   (void)size;
-  (void)timeout_ms;
   return 0;
 }
 

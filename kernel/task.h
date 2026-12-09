@@ -55,6 +55,9 @@ void Kernel_Print_Tasks(void);
 // Sleep until somebody calls wakeup
 void Task_Sleep(void);
 
+// Sleep the current task for the requested number of ticks.
+void Kernel_Task_Sleep(uint32_t ticks);
+
 void Scheduler_Start(void);
 
 // Must be used in critical block (use synchronization primitives)

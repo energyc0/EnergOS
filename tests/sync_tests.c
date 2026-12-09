@@ -15,7 +15,8 @@ extern task_t *current_task;
 static mutex_t test_mutex = MUTEX_INIT();
 static mutex_t dead_owner_mutex = MUTEX_INIT();
 static spinlock_t test_spinlock = SPINLOCK_INIT();
-static semaphore_t test_semaphore = SEMAPHORE_INIT(1);
+static semaphore_binary_t test_semaphore = SEMAPHORE_BINARY_INIT();
+static semaphore_counter_t test_counter = SEMAPHORE_COUNTER_INIT(2);
 static event_t test_event = {0};
 static event_t test_wait_all_event = {0};
 static volatile uint32_t shared_value;
@@ -73,7 +74,7 @@ static void Waiter_Task(void *param) {
   TEST_CHECK(Kernel_Mutex_Unlock(&test_mutex) == S_SUCCESS);
 
   waiter_attempted_semaphore = 1;
-  TEST_CHECK(Kernel_Semaphore_Wait(&test_semaphore) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Binary_Take(&test_semaphore) == S_SUCCESS);
   waiter_acquired_semaphore = 1;
   TEST_CHECK(shared_value == 2);
 
@@ -166,11 +167,16 @@ static void Owner_Task(void *param) {
 
   TEST_CHECK(Kernel_Mutex_Lock(&test_mutex) == S_SUCCESS);
   TEST_CHECK(Kernel_Mutex_Lock(&test_mutex) == S_REENTER);
-  TEST_CHECK(Kernel_Semaphore_Wait(&test_semaphore) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Binary_Take(&test_semaphore) == S_SUCCESS);
 
-  TEST_CHECK(Kernel_Semaphore_Signal(&test_semaphore) == S_SUCCESS);
-  TEST_CHECK(Kernel_Semaphore_Signal(&test_semaphore) == S_SUCCESS);
-  TEST_CHECK(Kernel_Semaphore_Wait(&test_semaphore) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Binary_Give(&test_semaphore) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Binary_Give(&test_semaphore) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Binary_Take(&test_semaphore) == S_SUCCESS);
+
+  TEST_CHECK(Kernel_Semaphore_Counter_Take(&test_counter) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Counter_Take(&test_counter) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Counter_Give(&test_counter) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Counter_Give(&test_counter) == S_SUCCESS);
 
   shared_value = 1;
   owner_holds_mutex = 1;
@@ -189,7 +195,7 @@ static void Owner_Task(void *param) {
   TEST_CHECK(waiter_attempted_semaphore == 1);
   TEST_CHECK(waiter_acquired_semaphore == 0);
 
-  TEST_CHECK(Kernel_Semaphore_Signal(&test_semaphore) == S_SUCCESS);
+  TEST_CHECK(Kernel_Semaphore_Binary_Give(&test_semaphore) == S_SUCCESS);
   pPend_Task_Switch();
 
   TEST_CHECK(waiter_acquired_semaphore == 1);
@@ -229,8 +235,10 @@ int main(void) {
   TEST_CHECK(Kernel_Mutex_Lock(0) == S_INVALID_ARGUMENT);
   TEST_CHECK(Kernel_Mutex_Unlock(0) == S_INVALID_ARGUMENT);
   TEST_CHECK(Kernel_Mutex_Try_Lock(0) == S_INVALID_ARGUMENT);
-  TEST_CHECK(Kernel_Semaphore_Wait(0) == S_INVALID_ARGUMENT);
-  TEST_CHECK(Kernel_Semaphore_Signal(0) == S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Semaphore_Counter_Take(0) == S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Semaphore_Counter_Give(0) == S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Semaphore_Binary_Take(0) == S_INVALID_ARGUMENT);
+  TEST_CHECK(Kernel_Semaphore_Binary_Give(0) == S_INVALID_ARGUMENT);
   Test_Event_Immediate_Cases();
 
   uint32_t owner_tid = Task_Create("sync_owner", Owner_Task, 0, T_KERNEL);

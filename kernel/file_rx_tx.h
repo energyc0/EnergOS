@@ -1,10 +1,14 @@
 #ifndef FILE_RX_TX_H
 #define FILE_RX_TX_H
 
+#include <stdint.h>
+
+#include "portable/uart.h"
+
 /*
  Transmission protocol:
     1. The sender sends a FILE_TRANSMIT_BEGIN_BYTE to indicate the start of
- transmission.
+ transmission or FILE_RECEIVE_BEGIN_BYTE to indicate the start of receiving.
     2. The receiver sends a FILE_TRANSMIT_ACK_BYTE to acknowledge the start of
  transmission.
     3. The sender sends the length of the filename as a 1-byte unsigned integer.
@@ -40,14 +44,23 @@
  The sender and receiver may be the MCU or the other device.
 */
 
-#define FILE_TRANSMIT_BUFFER_SIZE 1024u
+#define FILE_RX_TX_BUFFER_SIZE 1024u
+#define FILENAME_SIZE_BUFFER 256u
 #define FILE_TRANSMIT_BEGIN_BYTE 0xAB
-#define FILE_TRANSMIT_ACK_BYTE 0xAC
-#define FILE_TRANSMIT_NACK_BYTE 0xAD
-#define FILENAME_SIZE_BUFFER 256
+#define FILE_RECEIVE_BEGIN_BYTE 0xA0
+#define FILE_RX_TX_ACK 0xAC
+#define FILE_RX_TX_NACK 0xAD
 
 // Initialize the UART file receiver task after FS_Init().
 // Must be called in privileged mode before Scheduler_Start().
 void File_RX_TX_Init(void);
+
+// Send a file from the MCU to a file receiver.
+// The caller is responsible for ensuring that the transfer is not concurrent.
+// Returns 1 on success, 0 on failure.
+int File_Send(const char *filename);
+
+// Send a file on a specific UART channel.
+int File_Send_On_Channel(uart_channel_t channel, const char *filename);
 
 #endif

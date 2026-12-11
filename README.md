@@ -111,16 +111,29 @@ python3 scripts/send_file_uart.py --port /dev/ttyUSB0 \
 
 To transfer a file from the MCU to another device, connect the target
 receiver's RX to PA9, TX to PA10, and ground to ground. The receiver must
-implement the protocol in `kernel/file_rx_tx.h`. The MCU must also have a
-sender routine that reads the requested file from its filesystem and follows
-the protocol: send `0xAB`, wait for `0xAC`, exchange filename and 32-bit
-little-endian file size with acknowledgements, accept the receiver's
-little-endian chunk size, then send each chunk followed by its
-CRC-32/ISO-HDLC as a 32-bit little-endian value. Resend a chunk after `0xAD`;
-advance after `0xAC`. **The current firmware implements only the receiver
-side**, so MCU-to-device transfer is not available until that sender routine
-is added. The Python script above sends in the opposite direction (host to
-MCU).
+implement the protocol in `kernel/file_rx_tx.h`.
+
+To receive a file that is initiated by firmware, run:
+
+```sh
+python3 scripts/receive_file_uart.py --port /dev/ttyUSB0 --output ./received.bin
+```
+
+Firmware can initiate the same protocol by calling `File_Send("filename.bin")`.
+It sends `0xAB`, waits for `0xAC`, exchanges the filename and 32-bit
+little-endian file size, accepts a 16-bit little-endian chunk size, and sends
+each chunk plus CRC-32/ISO-HDLC. The receiver may respond with `0xAD` to
+request retransmission or `0xAC` to accept a chunk.
+
+The host can also request an existing MCU file:
+
+```sh
+python3 scripts/receive_file_uart.py --port /dev/ttyUSB0 \
+  --request config.bin --output ./config.bin
+```
+
+This sends `0xA0`, the requested filename, then follows the same metadata,
+chunk, and CRC exchange.
 
 To view UART output, open the serial port with Minicom:
 

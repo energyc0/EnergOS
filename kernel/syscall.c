@@ -87,9 +87,7 @@ static uint32_t Syscall_Wakeup(uint32_t tid) {
   return tid;
 }
 
-static void Syscall_Sleep(uint32_t ticks) {
-  Kernel_Task_Sleep(ticks);
-}
+static void Syscall_Sleep(uint32_t ticks) { Kernel_Task_Sleep(ticks); }
 
 static uint32_t Syscall_Wait(uint32_t tid) {
   if (tid == 0) return WAIT_RESULT_INVALID;

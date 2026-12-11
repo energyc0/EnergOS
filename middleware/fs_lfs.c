@@ -75,9 +75,29 @@ int FS_Sync(struct fs_file *file) {
   return lfs_file_sync(&lfs, &file->impl);
 }
 
+int FS_Get_Free_Space(uint32_t *free_bytes) {
+  if (free_bytes == 0) return LFS_ERR_INVAL;
+
+  lfs_ssize_t used_blocks = lfs_fs_size(&lfs);
+  if (used_blocks < 0) return (int)used_blocks;
+  if ((uint32_t)used_blocks >= lfs_config.block_count) {
+    *free_bytes = 0;
+    return 0;
+  }
+
+  uint32_t available_blocks = lfs_config.block_count - (uint32_t)used_blocks;
+  *free_bytes = available_blocks * lfs_config.block_size;
+  return 0;
+}
+
+off_t FS_File_Size(struct fs_file *file) {
+  if (file == 0) return LFS_ERR_INVAL;
+  return (off_t)lfs_file_size(&lfs, &file->impl);
+}
+
 off_t FS_Seek(struct fs_file *file, off_t offset, enum seek_mode whence) {
   if (file == 0 || (uint32_t)whence > (uint32_t)FS_SEEK_END)
     return LFS_ERR_INVAL;
   // whence has the same values as whence in lfs
-  return lfs_file_seek(&lfs, &file->impl, offset, whence);
+  return (off_t)lfs_file_seek(&lfs, &file->impl, offset, whence);
 }

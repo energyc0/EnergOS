@@ -109,6 +109,10 @@ add_qemu_test(slab_tests
   "${PROJECT_SOURCE_DIR}/util/slab.c"
 )
 
+add_qemu_test(ring_buffer_tests
+  ring_buffer_tests.c
+)
+
 add_qemu_test(util_tests
   util_tests.c
   "${PROJECT_SOURCE_DIR}/util/util.c"

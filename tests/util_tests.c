@@ -3,6 +3,7 @@
 #include <limits.h>
 
 #include "test_support.h"
+#include "util/crc32.h"
 #include "util/string.h"
 #include "util/util.h"
 
@@ -132,6 +133,12 @@ static void Test_Integer_Formatting(void) {
   TEST_CHECK(itox(0xFFFFFFFFu, 0, 0) == 10);
 }
 
+static void Test_CRC32(void) {
+  static const uint8_t input[] = "123456789";
+  TEST_CHECK(CRC32(input, sizeof(input) - 1) == 0xCBF43926u);
+  TEST_CHECK(CRC32(0, 0) == 0);
+}
+
 int main(void) {
   Test_Lengths();
   Test_String_Copy();
@@ -139,5 +146,6 @@ int main(void) {
   Test_String_Comparison();
   Test_Memory();
   Test_Integer_Formatting();
+  Test_CRC32();
   TEST_PASS("util tests passed");
 }

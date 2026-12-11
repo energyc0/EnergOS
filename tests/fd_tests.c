@@ -61,10 +61,8 @@ uint32_t Uart_Write_Direct(const void *buf, size_t len) {
   return (uint32_t)len;
 }
 
-uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t len,
-                       uint32_t timeout_ms) {
+uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t len) {
   (void)channel;
-  (void)timeout_ms;
   last_buffer = buf;
   last_length = len;
   read_calls++;

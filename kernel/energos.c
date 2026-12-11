@@ -8,6 +8,7 @@
 #include "uart.h"
 #include "user/file_opener.h"
 #include "string.h"
+#include "user/syscall.h"
 
 /*
 static const char task_message_1[] __attribute__((section(".user_rodata"))) =
@@ -42,12 +43,35 @@ static void DMA_Task(void *param) {
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"3\n\r");
   pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"DMA complete\n\r");
   */
+  struct fs_file *file = FS_Open("file.txt", FS_O_READ);
+  kassert(file);
+  off_t file_size = FS_Seek(file, 0, FS_SEEK_END);
+  kassert(file_size > 0);
+  char file_buf[file_size];
+  pUART_Send_Int(UART_CHANNEL_USER, file_size);
+
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\n\r");
+  FS_Seek(file, 0, FS_SEEK_SET);
+  int ret = FS_Read(file, file_buf, file_size);
+  kassert(ret >= 0);
+  pUART_Send_Int(UART_CHANNEL_USER, ret);
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\n\r");
+
+  pUART_Send(UART_CHANNEL_USER, (uint8_t *)file_buf, ret);
+  return;
+
+  FS_Close(file);
   const size_t size = 128;
   char buf[size];
   while (1) {
     size_t received =
         pUART_Receive(UART_CHANNEL_USER, (uint8_t *)buf, sizeof(buf));
-    if (received != 0) pUART_Send(UART_CHANNEL_USER, (uint8_t *)buf, received);
+
+    if (received != 0) {
+      semaphore_binary_t sem = SEMAPHORE_BINARY_INIT();
+      pUART_Send_DMA(UART_CHANNEL_USER, (uint8_t *)buf, received, &sem);
+      Kernel_Semaphore_Binary_Take(&sem);
+    }
   }
 }
 
@@ -58,7 +82,7 @@ void main() {
   //   Task_Create("Shell", Shell_Start, 0, T_USER);
   kassert(FS_Init() == 0);
   File_RX_TX_Init();
-  // Task_Create("File_Opener", File_Opener, 0, T_USER);
+  //  Task_Create("File_Opener", File_Opener, 0, T_USER);
   kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL) != 0);
   Scheduler_Start();
 }

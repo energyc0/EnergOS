@@ -87,6 +87,41 @@ For debugging, start `debug_server`, then run this in another terminal:
 cmake --build build --target gdb
 ```
 
+## Transferring files over FILE_UART
+
+`UART_CHANNEL_FILE` is USART1 on PA9 (TX) and PA10 (RX) by default, configured at
+115200 baud. Connect a 3.3 V USB-to-UART adapter with crossed TX/RX lines and a
+shared ground. The ST-Link virtual COM port is connected to the separate
+`UART_CHANNEL_USER` USART2 channel.
+
+Install the host-side serial dependency and send a file to the MCU:
+
+```sh
+python3 -m pip install pyserial
+python3 scripts/send_file_uart.py --port /dev/ttyUSB0 ./local-file.bin
+```
+
+By default, the MCU saves the file under its source filename. Override that
+name with `--remote-name`, and use `--baudrate` or `--timeout` if needed:
+
+```sh
+python3 scripts/send_file_uart.py --port /dev/ttyUSB0 \
+  --remote-name config.bin --baudrate 115200 ./local-file.bin
+```
+
+To transfer a file from the MCU to another device, connect the target
+receiver's RX to PA9, TX to PA10, and ground to ground. The receiver must
+implement the protocol in `kernel/file_rx_tx.h`. The MCU must also have a
+sender routine that reads the requested file from its filesystem and follows
+the protocol: send `0xAB`, wait for `0xAC`, exchange filename and 32-bit
+little-endian file size with acknowledgements, accept the receiver's
+little-endian chunk size, then send each chunk followed by its
+CRC-32/ISO-HDLC as a 32-bit little-endian value. Resend a chunk after `0xAD`;
+advance after `0xAC`. **The current firmware implements only the receiver
+side**, so MCU-to-device transfer is not available until that sender routine
+is added. The Python script above sends in the opposite direction (host to
+MCU).
+
 To view UART output, open the serial port with Minicom:
 
 ```sh

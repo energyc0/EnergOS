@@ -12,6 +12,7 @@ static uint8_t storage[BLOCK_COUNT][BLOCK_SIZE];
 static uint32_t read_buffer[16];
 static uint32_t prog_buffer[16];
 static uint32_t lookahead_buffer[4];
+static uint8_t free_space_test_data[BLOCK_SIZE * 3u];
 
 static int Block_Read(const struct lfs_config *config, lfs_block_t block,
                       lfs_off_t offset, void *buffer, lfs_size_t size) {
@@ -144,6 +145,38 @@ static void Test_Open_Flags_And_Limits(void) {
   for (uint32_t i = 0; i < FD_NUM; i++) TEST_CHECK(FS_Close(handles[i]) == 0);
 }
 
+static void Test_Free_Space(void) {
+  uint32_t free_before;
+  uint32_t free_after_write;
+  uint32_t free_after_truncate;
+
+  TEST_CHECK(FS_Get_Free_Space(0) == LFS_ERR_INVAL);
+  TEST_CHECK(FS_Get_Free_Space(&free_before) == 0);
+
+  for (uint32_t i = 0; i < sizeof(free_space_test_data); i++)
+    free_space_test_data[i] = (uint8_t)i;
+
+  struct fs_file *file =
+      FS_Open("/space.bin", FS_O_CREAT | FS_O_TRUNC | FS_O_WRITE);
+  TEST_CHECK(file != 0);
+  TEST_CHECK(FS_Write(file, free_space_test_data,
+                      sizeof(free_space_test_data)) ==
+             sizeof(free_space_test_data));
+  TEST_CHECK(FS_Sync(file) == 0);
+  TEST_CHECK(FS_Close(file) == 0);
+
+  TEST_CHECK(FS_Get_Free_Space(&free_after_write) == 0);
+  TEST_CHECK(free_after_write < free_before);
+
+  file = FS_Open("/space.bin", FS_O_TRUNC | FS_O_WRITE);
+  TEST_CHECK(file != 0);
+  TEST_CHECK(FS_Sync(file) == 0);
+  TEST_CHECK(FS_Close(file) == 0);
+
+  TEST_CHECK(FS_Get_Free_Space(&free_after_truncate) == 0);
+  TEST_CHECK(free_after_truncate > free_after_write);
+}
+
 int main(void) {
   for (uint32_t block = 0; block < BLOCK_COUNT; block++)
     for (uint32_t offset = 0; offset < BLOCK_SIZE; offset++)
@@ -159,6 +192,7 @@ int main(void) {
   TEST_CHECK(FS_Sync(0) == LFS_ERR_INVAL);
   TEST_CHECK(FS_Seek(0, 0, FS_SEEK_SET) == LFS_ERR_INVAL);
 
+  Test_Free_Space();
   Test_Create_Read_Seek();
   Test_Open_Flags_And_Limits();
   TEST_PASS("filesystem tests passed");

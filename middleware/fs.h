@@ -41,6 +41,16 @@ int FS_Write(struct fs_file *file, const void *buf, size_t len);
 // Returns a negative error code on failure.
 int FS_Sync(struct fs_file *file);
 
+// Return a conservative estimate of available file data space in bytes.
+// Returns 0 on success, negative on error.
+int FS_Get_Free_Space(uint32_t *free_bytes);
+
+// Return the size of the file
+//
+// Similar to FS_Seek(file, 0, LFS_SEEK_END)
+// Returns the size of the file, or a negative error code on failure.
+off_t FS_File_Size(struct fs_file *file);
+
 // Change the position of the file
 //
 // The change in position is determined by the offset and whence flag.

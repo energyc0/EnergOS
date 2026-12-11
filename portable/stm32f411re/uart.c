@@ -47,6 +47,7 @@ struct UART_HandlerDMA {
 
   /* TX */
   DMA_HandleTypeDef dma_tx;
+  // semaphore to access UART module for writing
   semaphore_binary_t sem_tx;
   semaphore_binary_t *callee_sem_tx;
   const uint8_t *tx_buf;
@@ -57,9 +58,11 @@ struct UART_HandlerDMA {
 
 static struct UART_HandlerDMA channel_to_handler[UART_CHANNEL_COUNT] = {
     [UART_CHANNEL_USER] = {.usart = USART_USER,
-                           .sem_tx = SEMAPHORE_BINARY_INIT()},
+                           .sem_tx = SEMAPHORE_BINARY_INIT(),
+                           .rx_mutex = {MUTEX_INIT()}},
     [UART_CHANNEL_FILE] = {.usart = USART_FILE,
-                           .sem_tx = SEMAPHORE_BINARY_INIT()}};
+                           .sem_tx = SEMAPHORE_BINARY_INIT(),
+                           .rx_mutex = {MUTEX_INIT()}}};
 
 // Return UART handler or NULL on error
 static struct UART_HandlerDMA *Get_UART_Handler_DMA(uart_channel_t channel) {
@@ -351,12 +354,16 @@ uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
   uart_handler_dma->tx_buf = buf;
   uart_handler_dma->tx_buf_size = size;
   uart_handler_dma->callee_sem_tx = sem;
+
   if (HAL_UART_Transmit_DMA(&uart_handler_dma->handler, buf, size) != HAL_OK) {
     uart_handler_dma->callee_sem_tx = 0;
+    uart_handler_dma->tx_buf = 0;
+    uart_handler_dma->tx_buf_size = 0;
     Kernel_Semaphore_Binary_Give(sem);
     Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
     return 0;
   }
+
   return size;
 }
 
@@ -365,8 +372,10 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
       Get_UART_Handler_DMA_From_HUART(huart);
   kassert(uart_handler_dma && "UART_HandlerDMA is NULL in callback");
   kassert(uart_handler_dma->callee_sem_tx);
+
   Kernel_Semaphore_Binary_Give(uart_handler_dma->callee_sem_tx);
   Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
+
   uart_handler_dma->callee_sem_tx = 0;
   uart_handler_dma->tx_buf = 0;
   uart_handler_dma->tx_buf_size = 0;

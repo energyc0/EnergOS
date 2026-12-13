@@ -90,12 +90,13 @@ void Kernel_Print_Tasks(void) {
   Kernel_Mutex_Unlock(&tasks_mutex);
 }
 
-static int Init_Task_Slab(void) {
-  if (tasks_slab_initialized) return 1;
-  if (Slab_Init(&tasks_slab, tasks, sizeof(tasks), sizeof(tasks[0])) != 0)
-    return 0;
+static eos_err_code_t Init_Task_Slab(void) {
+  if (tasks_slab_initialized) return EOS_ERR_OK;
+  eos_err_code_t result =
+      Slab_Init(&tasks_slab, tasks, sizeof(tasks), sizeof(tasks[0]));
+  if (result != EOS_ERR_OK) return result;
   tasks_slab_initialized = 1;
-  return 1;
+  return EOS_ERR_OK;
 }
 
 static void Init_Task(task_t *task, uint32_t tid, const char *name,
@@ -126,7 +127,7 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
     return 0;
 
   Kernel_Mutex_Lock(&tasks_mutex);
-  if (!Init_Task_Slab()) {
+  if (Init_Task_Slab() != EOS_ERR_OK) {
     Kernel_Mutex_Unlock(&tasks_mutex);
     return 0;
   }
@@ -157,16 +158,21 @@ void Kernel_Task_Sleep(uint32_t ticks) {
   pPend_Task_Switch();
 }
 
-void Task_Delete(task_t *task) {
-  if (!task) return;
+uint32_t Task_Delete(task_t *task) {
+  if (!task) return 0;
 
+  uint32_t tid = task->tid;
   critical_state_t state = Enter_Critical();
-  if (task->state != T_UNUSED) {
-    task->state = T_UNUSED;
-    task_count--;
-    if (task != current_task) Slab_Free(&tasks_slab, task);
+  if (task->state == T_UNUSED) {
+    Exit_Critical(state);
+    return 0;
   }
+
+  task->state = T_UNUSED;
+  task_count--;
+  if (task != current_task) Slab_Free(&tasks_slab, task);
   Exit_Critical(state);
+  return tid;
 }
 
 void Scheduler_Switch(void) {

@@ -16,8 +16,8 @@ typedef enum uart_channel {
   UART_CHANNEL_COUNT = 2,
 } uart_channel_t;
 
-// Send a byte buffer. Returns the number of bytes sent; UINT32_MAX indicates
-// the UART was busy before any bytes could be sent.
+// Send a byte buffer. Returns the number of bytes sent or an eos_err_code_t
+// converted to uint32_t on failure.
 uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data, size_t length);
 
 // Send a string to UART, return number of bytes sent,

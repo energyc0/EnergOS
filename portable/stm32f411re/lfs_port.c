@@ -1,3 +1,4 @@
+#include "kernel/typedefs.h"
 #include "lfs_middleware.h"
 #include "w25q64.h"
 
@@ -38,8 +39,8 @@ static int W25Q64_LFS_Sync(const struct lfs_config *c) {
   return LFS_ERR_OK;
 }
 
-int LFS_Mid_Init(struct lfs_config *config) {
-  if (config == 0) return LFS_ERR_INVAL;
+eos_err_code_t LFS_Mid_Init(struct lfs_config *config) {
+  if (config == 0) return EOS_ERR_INVALID_ARGUMENT;
 
   CS_GPIO_CLK_ENABLE();
   GPIO_InitTypeDef gpio_init = {0};
@@ -51,7 +52,7 @@ int LFS_Mid_Init(struct lfs_config *config) {
 
   if (pW25Q64_Init(&flash, &spi_handle, W25Q64_SPI, CS_PORT, CS_PIN) != 0 ||
       pW25Q64_Read_JEDEC_ID(&flash) != W25Q64_JEDEC_ID) {
-    return LFS_ERR_IO;
+    return EOS_ERR_IO;
   }
 
   *config = (struct lfs_config){
@@ -72,5 +73,5 @@ int LFS_Mid_Init(struct lfs_config *config) {
       .lookahead_buffer = lookahead_buffer,
   };
 
-  return 0;
+  return EOS_ERR_OK;
 }

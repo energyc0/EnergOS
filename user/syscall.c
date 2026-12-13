@@ -25,14 +25,14 @@ uint32_t Wait(uint32_t tid) {
   }
 }
 
-uint32_t Read(int fd, void* buf, size_t len) {
-  return pSystem_Call_Arg3(SYSCALL_READ, (uint32_t)fd, (uint32_t)buf,
-                           (uint32_t)len);
+size_t Read(int fd, void* buf, size_t len) {
+  return (size_t)pSystem_Call_Arg3(SYSCALL_READ, (uint32_t)fd, (uint32_t)buf,
+                                   (uint32_t)len);
 }
 
-uint32_t Write(int fd, const void* buf, size_t len) {
-  return pSystem_Call_Arg3(SYSCALL_WRITE, (uint32_t)fd, (uint32_t)buf,
-                           (uint32_t)len);
+size_t Write(int fd, const void* buf, size_t len) {
+  return (size_t)pSystem_Call_Arg3(SYSCALL_WRITE, (uint32_t)fd, (uint32_t)buf,
+                                   (uint32_t)len);
 }
 
 uint32_t Wakeup(uint32_t tid) { return pSystem_Call_Arg1(SYSCALL_WAKEUP, tid); }
@@ -42,12 +42,14 @@ off_t Seek(int fd, off_t offset, enum seek_mode whence) {
                                   (uint32_t)whence);
 }
 
-uint32_t Open(const char* path, fs_open_flags flags) {
-  return pSystem_Call_Arg2(SYSCALL_OPEN, (uint32_t)path, (uint32_t)flags);
+int32_t Open(const char* path, fs_open_flags flags) {
+  return (int32_t)pSystem_Call_Arg2(SYSCALL_OPEN, (uint32_t)path,
+                                    (uint32_t)flags);
 }
 
-uint32_t Close(int fd) {
-  return pSystem_Call_Arg1(SYSCALL_CLOSE, (uint32_t)fd);
+eos_err_code_t Close(int fd) {
+  uint32_t result = pSystem_Call_Arg1(SYSCALL_CLOSE, (uint32_t)fd);
+  return (eos_err_code_t)(int32_t)result;
 }
 
 uint32_t Get_Tick() { return pSystem_Call(SYSCALL_GET_TICK); }

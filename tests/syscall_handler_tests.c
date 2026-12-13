@@ -5,6 +5,7 @@
 #include "kernel/syscall_defs.h"
 #include "kernel/sync.h"
 #include "kernel/task.h"
+#include "kernel/typedefs.h"
 #include "portable/irq.h"
 #include "test_support.h"
 
@@ -70,10 +71,13 @@ uint32_t Task_Create(const char *name, void (*entry)(void *), void *param,
   (void)entry;
   (void)param;
   (void)privilege;
-  return 0;
+  return EOS_ERR_OK;
 }
 
-void Task_Delete(task_t *task) { (void)task; }
+uint32_t Task_Delete(task_t *task) {
+  (void)task;
+  return task->tid;
+}
 void Kernel_Task_Sleep(uint32_t ticks) {
   captured_sleep_ticks = ticks;
   task_sleep_calls++;
@@ -141,23 +145,23 @@ event_wait_bits_t Kernel_Event_Clear_Bits(event_t *evt,
   return 0xA5u;
 }
 
-uint32_t Read_Fd(int fd, void *buf, size_t len) {
+size_t Read_Fd(int fd, void *buf, size_t len) {
   captured_fd = fd;
   captured_buffer = buf;
   captured_length = len;
   read_fd_calls++;
   return 23;
 }
-uint32_t Write_Fd(int fd, const void *buf, size_t len) {
+size_t Write_Fd(int fd, const void *buf, size_t len) {
   captured_fd = fd;
   captured_const_buffer = buf;
   captured_length = len;
   write_fd_calls++;
   return 17;
 }
-int Free_Fd(int fd) {
+eos_err_code_t Free_Fd(int fd) {
   (void)fd;
-  return 0;
+  return EOS_ERR_OK;
 }
 enum fd_type Get_Type_Fd(int fd) {
   return fd == 7 ? FD_TYPE_FILE : FD_TYPE_INVALID;
@@ -182,25 +186,25 @@ struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
   fs_open_calls++;
   return &test_file;
 }
-int FS_Close(struct fs_file *file) {
+eos_err_code_t FS_Close(struct fs_file *file) {
   (void)file;
-  return 0;
+  return EOS_ERR_OK;
 }
-int FS_Read(struct fs_file *file, void *buf, size_t len) {
+size_t FS_Read(struct fs_file *file, void *buf, size_t len) {
   (void)file;
   (void)buf;
   (void)len;
   return 0;
 }
-int FS_Write(struct fs_file *file, const void *buf, size_t len) {
+size_t FS_Write(struct fs_file *file, const void *buf, size_t len) {
   (void)file;
   (void)buf;
   (void)len;
   return 0;
 }
-int FS_Sync(struct fs_file *file) {
+eos_err_code_t FS_Sync(struct fs_file *file) {
   (void)file;
-  return 0;
+  return EOS_ERR_OK;
 }
 off_t FS_Seek(struct fs_file *file, off_t offset, enum seek_mode whence) {
   (void)file;
@@ -234,15 +238,17 @@ static void Test_Open_Path_Bounds(void) {
   TEST_CHECK(allocated_context == &test_file);
 
   Syscall_Handler(SYSCALL_OPEN, 0, FS_O_READ, 0, 0, &result);
-  TEST_CHECK(result == UINT32_MAX && fs_open_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             fs_open_calls == 1);
   Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)kernel_path, FS_O_READ, 0,
                   0, &result);
-  TEST_CHECK(result == UINT32_MAX && fs_open_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && fs_open_calls == 1);
 
   for (uint32_t i = 0; i < USER_RAM_SIZE; i++) test_user_ram[i] = 'x';
   Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)test_user_ram, FS_O_READ,
                   0, 0, &result);
-  TEST_CHECK(result == UINT32_MAX && fs_open_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             fs_open_calls == 1);
 
   test_user_ram[USER_RAM_SIZE - 1] = '\0';
   Syscall_Handler(SYSCALL_OPEN,
@@ -266,10 +272,10 @@ static void Test_Read_Write_Ranges(void) {
   Syscall_Handler(SYSCALL_READ, 2,
                   (uint32_t)(uintptr_t)&test_user_ram[USER_RAM_SIZE - 1], 2, 0,
                   &result);
-  TEST_CHECK(result == UINT32_MAX && read_fd_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && read_fd_calls == 1);
   Syscall_Handler(SYSCALL_READ, 2, (uint32_t)(uintptr_t)external_buffer, 1, 0,
                   &result);
-  TEST_CHECK(result == UINT32_MAX && read_fd_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && read_fd_calls == 1);
 
   Syscall_Handler(SYSCALL_READ, 2, 0, 0, 0, &result);
   TEST_CHECK(result == 23 && read_fd_calls == 2);
@@ -283,10 +289,10 @@ static void Test_Read_Write_Ranges(void) {
   Syscall_Handler(SYSCALL_WRITE, 4,
                   (uint32_t)(uintptr_t)&test_user_ram[USER_RAM_SIZE - 1], 2, 0,
                   &result);
-  TEST_CHECK(result == UINT32_MAX && write_fd_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && write_fd_calls == 1);
   Syscall_Handler(SYSCALL_WRITE, 4, (uint32_t)(uintptr_t)external_buffer, 1, 0,
                   &result);
-  TEST_CHECK(result == UINT32_MAX && write_fd_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && write_fd_calls == 1);
 }
 
 static void Test_Synchronization_Pointer_Range(void) {
@@ -296,44 +302,49 @@ static void Test_Synchronization_Pointer_Range(void) {
   uint32_t calls_before = mutex_lock_calls;
   Syscall_Handler(SYSCALL_MUTEX_LOCK, (uint32_t)(uintptr_t)&test_user_ram[16],
                   0, 0, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && mutex_lock_calls == calls_before + 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK &&
+             mutex_lock_calls == calls_before + 1);
 
   Syscall_Handler(SYSCALL_MUTEX_UNLOCK, (uint32_t)(uintptr_t)&test_user_ram[16],
                   0, 0, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && mutex_unlock_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK && mutex_unlock_calls == 1);
   Syscall_Handler(SYSCALL_MUTEX_TRY_LOCK,
                   (uint32_t)(uintptr_t)&test_user_ram[16], 0, 0, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && mutex_try_lock_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK && mutex_try_lock_calls == 1);
 
   Syscall_Handler(SYSCALL_MUTEX_LOCK,
                   (uint32_t)(uintptr_t)&current_task.task_mutex, 0, 0, 0,
                   &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
   TEST_CHECK(mutex_lock_calls == calls_before + 1);
 
   Syscall_Handler(SYSCALL_MUTEX_LOCK, 0, 0, 0, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              mutex_lock_calls == calls_before + 1);
   Syscall_Handler(SYSCALL_MUTEX_UNLOCK, 0, 0, 0, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT && mutex_unlock_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             mutex_unlock_calls == 1);
   Syscall_Handler(SYSCALL_MUTEX_TRY_LOCK, 0, 0, 0, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT && mutex_try_lock_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             mutex_try_lock_calls == 1);
 
-  Syscall_Handler(SYSCALL_SEMAPHORE_TAKE,
-                  (uint32_t)(uintptr_t)user_semaphore, 0, 0, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && semaphore_take_calls == 1);
+  Syscall_Handler(SYSCALL_SEMAPHORE_TAKE, (uint32_t)(uintptr_t)user_semaphore,
+                  0, 0, 0, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK && semaphore_take_calls == 1);
   TEST_CHECK(captured_semaphore == user_semaphore);
-  Syscall_Handler(SYSCALL_SEMAPHORE_GIVE,
-                  (uint32_t)(uintptr_t)user_semaphore, 0, 0, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && semaphore_give_calls == 1);
+  Syscall_Handler(SYSCALL_SEMAPHORE_GIVE, (uint32_t)(uintptr_t)user_semaphore,
+                  0, 0, 0, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK && semaphore_give_calls == 1);
   TEST_CHECK(captured_semaphore == user_semaphore);
 
   Syscall_Handler(SYSCALL_SEMAPHORE_TAKE,
                   (uint32_t)(uintptr_t)&current_task.task_mutex, 0, 0, 0,
                   &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT && semaphore_take_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             semaphore_take_calls == 1);
   Syscall_Handler(SYSCALL_SEMAPHORE_GIVE, 0, 0, 0, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT && semaphore_give_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             semaphore_give_calls == 1);
 }
 
 static void Test_Event_Syscalls(void) {
@@ -349,49 +360,50 @@ static void Test_Event_Syscalls(void) {
 
   Syscall_Handler(SYSCALL_EVENT_WAIT, (uint32_t)(uintptr_t)user_event, 5,
                   EVENT_FLAG_WAIT_ALL, 0, &result);
-  TEST_CHECK(result == S_SUCCESS && event_wait_calls == wait_calls_before + 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK &&
+             event_wait_calls == wait_calls_before + 1);
   TEST_CHECK(captured_event == user_event && captured_event_mask == 5 &&
              captured_event_wait_flags == EVENT_FLAG_WAIT_ALL);
 
   Syscall_Handler(SYSCALL_EVENT_WAIT,
                   (uint32_t)(uintptr_t)&current_task.task_mutex, 5,
                   EVENT_FLAG_NONE, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              event_wait_calls == wait_calls_before + 1);
   Syscall_Handler(SYSCALL_EVENT_WAIT, (uint32_t)(uintptr_t)partial_event, 5,
                   EVENT_FLAG_NONE, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              event_wait_calls == wait_calls_before + 1);
   Syscall_Handler(SYSCALL_EVENT_WAIT, (uint32_t)(uintptr_t)unaligned_event, 5,
                   EVENT_FLAG_NONE, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              event_wait_calls == wait_calls_before + 1);
 
   Syscall_Handler(SYSCALL_EVENT_SIGNAL, (uint32_t)(uintptr_t)user_event, 3,
                   EVENT_SIGNAL_FLAG_WAKE_ONE, 0, &result);
-  TEST_CHECK(result == S_SUCCESS &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK &&
              event_signal_calls == signal_calls_before + 1);
   TEST_CHECK(captured_event == user_event && captured_event_mask == 3 &&
              captured_event_signal_flags == EVENT_SIGNAL_FLAG_WAKE_ONE);
 
   Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
                   (uint32_t)(uintptr_t)previous_mask, 0, &result);
-  TEST_CHECK(result == S_SUCCESS &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK &&
              event_clear_calls == clear_calls_before + 1);
   TEST_CHECK(captured_event == user_event && captured_event_mask == 3);
   TEST_CHECK(*previous_mask == 0xA5u);
 
   Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
                   (uint32_t)(uintptr_t)&result, 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              event_clear_calls == clear_calls_before + 1);
   Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
                   (uint32_t)(uintptr_t)&test_user_ram[17], 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              event_clear_calls == clear_calls_before + 1);
   Syscall_Handler(SYSCALL_EVENT_CLEAR_BITS, (uint32_t)(uintptr_t)user_event, 3,
                   (uint32_t)(uintptr_t)&test_user_ram[65], 0, &result);
-  TEST_CHECK(result == S_INVALID_ARGUMENT &&
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              event_clear_calls == clear_calls_before + 1);
 }
 

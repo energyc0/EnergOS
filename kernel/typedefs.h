@@ -1,8 +1,23 @@
 #ifndef KERNEL_TYPEDEFS_H
 #define KERNEL_TYPEDEFS_H
-#include <stdint.h>
 
+#include <stdint.h>
 #include "portable/kernel_config.h"
+
+typedef enum energos_err_code {
+  EOS_ERR_ERROR = -1,
+  EOS_ERR_OK = 0,
+  EOS_ERR_BUSY = -2,
+  EOS_ERR_INVALID_ARGUMENT = -3,
+  EOS_ERR_NO_ENTRY = -4,
+  EOS_ERR_BAD_FD = -5,
+  EOS_ERR_NO_MEM = -6,
+  EOS_ERR_FAULT = -7,
+  EOS_ERR_EXIST = -8,
+  EOS_ERR_TIMEOUT = -9,
+  EOS_ERR_IO = -10,
+  EOS_ERR_NOT_PERMITTED = -11
+} eos_err_code_t;
 
 #define INT_BUFFER_SIZE 12
 #define HEX_BUFFER_SIZE 11
@@ -72,14 +87,14 @@ typedef uint32_t event_signal_flag_bits_t;
 #define IS_EVENT_SIGNAL_FLAG_WAKE_ALL(flags) \
   (((flags) & EVENT_SIGNAL_FLAG_WAKE_ONE) == 0)
 
-typedef enum {
-  S_SUCCESS = 0,
-  S_BUSY = 1,
-  S_DEADTASK = 2,
-  S_NOT_OWNER = 3,
-  S_REENTER = 4,
-  S_INVALID_ARGUMENT = 5,
-} sync_result_t;
+typedef eos_err_code_t sync_result_t;
+
+#define S_SUCCESS EOS_ERR_OK
+#define S_BUSY EOS_ERR_BUSY
+#define S_DEADTASK EOS_ERR_FAULT
+#define S_NOT_OWNER EOS_ERR_NOT_PERMITTED
+#define S_REENTER EOS_ERR_BUSY
+#define S_INVALID_ARGUMENT EOS_ERR_INVALID_ARGUMENT
 
 typedef struct task_args {
   int argc;

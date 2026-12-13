@@ -2,14 +2,15 @@
 
 #include <stdint.h>
 
-int Slab_Init(slab_t* slab, void* memory, size_t memory_size,
-              size_t req_obj_size) {
+eos_err_code_t Slab_Init(slab_t* slab, void* memory, size_t memory_size,
+                         size_t req_obj_size) {
   if (!slab || !memory || memory_size == 0 || req_obj_size == 0 ||
       req_obj_size > SIZE_MAX - (sizeof(void*) - 1)) {
-    return -1;
+    return EOS_ERR_INVALID_ARGUMENT;
   }
 
-  if ((uintptr_t)memory % _Alignof(struct slab_header) != 0) return -1;
+  if ((uintptr_t)memory % _Alignof(struct slab_header) != 0)
+    return EOS_ERR_INVALID_ARGUMENT;
 
   // Align object size
   size_t aligned_size = SLAB_ALIGN(req_obj_size);
@@ -19,7 +20,7 @@ int Slab_Init(slab_t* slab, void* memory, size_t memory_size,
 
   // Check if at least one object fits
   if (memory_size < aligned_size) {
-    return -1;
+    return EOS_ERR_INVALID_ARGUMENT;
   }
 
   slab->obj_size = aligned_size;
@@ -40,7 +41,7 @@ int Slab_Init(slab_t* slab, void* memory, size_t memory_size,
     current = next;
   }
   current->next = NULL;
-  return 0;
+  return EOS_ERR_OK;
 }
 
 void* Slab_Alloc(slab_t* slab) {
@@ -59,9 +60,9 @@ void* Slab_Alloc(slab_t* slab) {
   return allocated_ptr;
 }
 
-int Slab_Free(slab_t* slab, void* ptr) {
+eos_err_code_t Slab_Free(slab_t* slab, void* ptr) {
   if (!slab || !ptr) {
-    return 0;
+    return EOS_ERR_INVALID_ARGUMENT;
   }
 
   uintptr_t start = (uintptr_t)slab->memory;
@@ -69,12 +70,12 @@ int Slab_Free(slab_t* slab, void* ptr) {
   size_t slab_size = slab->capacity * slab->obj_size;
   if (address < start || address - start >= slab_size ||
       (address - start) % slab->obj_size != 0) {
-    return 0;
+    return EOS_ERR_FAULT;
   }
 
   for (struct slab_header* free_obj = slab->free_list; free_obj != NULL;
        free_obj = free_obj->next) {
-    if (free_obj == ptr) return 0;
+    if (free_obj == ptr) return EOS_ERR_EXIST;
   }
 
   // Add freed block to the beginning of free list
@@ -82,5 +83,5 @@ int Slab_Free(slab_t* slab, void* ptr) {
   slab->free_list = (struct slab_header*)ptr;
 
   slab->free_count++;
-  return 1;
+  return EOS_ERR_OK;
 }

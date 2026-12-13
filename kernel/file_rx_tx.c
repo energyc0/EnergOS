@@ -132,7 +132,7 @@ static int Receive_And_Write_Chunk(uart_channel_t channel, struct fs_file *file,
     (void)Send_Response(channel, FILE_RX_TX_NACK);
     return -1;
   }
-  if (FS_Write(file, transfer_buffer, length) != (int)length) {
+  if (FS_Write(file, transfer_buffer, length) != length) {
     (void)Send_Response(channel, FILE_RX_TX_NACK);
     return 0;
   }
@@ -247,7 +247,7 @@ static int Send_One_Chunk(uart_channel_t channel, struct fs_file *file,
                           uint32_t remaining, uint16_t chunk_size,
                           uint32_t *sent) {
   uint16_t length = remaining > chunk_size ? chunk_size : (uint16_t)remaining;
-  if (FS_Read(file, transfer_buffer, length) != (int)length) return 0;
+  if (FS_Read(file, transfer_buffer, length) != length) return 0;
 
   uint8_t crc_bytes[sizeof(uint32_t)];
   Write_U32_LE(crc_bytes, CRC32(transfer_buffer, length));
@@ -277,30 +277,31 @@ static int Send_File_Data(uart_channel_t channel, struct fs_file *file,
   return 1;
 }
 
-int File_Send_On_Channel(uart_channel_t channel, const char *filename) {
+eos_err_code_t File_Send_On_Channel(uart_channel_t channel,
+                                    const char *filename) {
   size_t filename_length;
   uint32_t file_size;
   struct fs_file *file =
       Open_File_To_Send(filename, &filename_length, &file_size);
-  if (file == 0) return 0;
+  if (file == 0) return EOS_ERR_NO_ENTRY;
 
   if (!Send_File_Metadata(channel, filename, filename_length, file_size)) {
     FS_Close(file);
-    return 0;
+    return EOS_ERR_IO;
   }
 
   uint16_t chunk_size = Negotiate_Chunk_Size(channel);
   if (chunk_size == 0) {
     FS_Close(file);
-    return 0;
+    return EOS_ERR_TIMEOUT;
   }
 
   int sent = Send_File_Data(channel, file, file_size, chunk_size);
   FS_Close(file);
-  return sent;
+  return sent ? EOS_ERR_OK : EOS_ERR_IO;
 }
 
-int File_Send(const char *filename) {
+eos_err_code_t File_Send(const char *filename) {
   return File_Send_On_Channel(UART_CHANNEL_FILE, filename);
 }
 

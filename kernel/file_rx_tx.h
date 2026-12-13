@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#include "kernel/typedefs.h"
 #include "portable/uart.h"
 
 /*
@@ -58,9 +59,10 @@ void File_RX_TX_Init(void);
 // Send a file from the MCU to a file receiver.
 // The caller is responsible for ensuring that the transfer is not concurrent.
 // Returns 1 on success, 0 on failure.
-int File_Send(const char *filename);
+eos_err_code_t File_Send(const char *filename);
 
 // Send a file on a specific UART channel.
-int File_Send_On_Channel(uart_channel_t channel, const char *filename);
+eos_err_code_t File_Send_On_Channel(uart_channel_t channel,
+                                    const char *filename);
 
 #endif

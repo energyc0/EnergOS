@@ -85,14 +85,14 @@ void Uart_Queue_Init(void) {
   kassert(Task_Create("UART_Queue", Uart_Queue_Task, 0, T_KERNEL) != 0);
 }
 
-__attribute__((section(".user_text"))) uint32_t
+__attribute__((section(".user_text"))) size_t
 Uart_Queue_Write_Buffer(const void* data, size_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
 
   const uint8_t* bytes = data;
   if (Kernel_Mutex_Lock(&tx_producer_mutex) != S_SUCCESS) return 0;
 
-  uint32_t written = 0;
+  size_t written = 0;
   for (; written < len; written++) {
     uint32_t head = atomic_load_explicit(&tx_head, memory_order_acquire);
     uint32_t tail = atomic_load_explicit(&tx_tail, memory_order_relaxed);
@@ -109,10 +109,10 @@ Uart_Queue_Write_Buffer(const void* data, size_t len) {
   }
 
   Kernel_Mutex_Unlock(&tx_producer_mutex);
-  return (uint32_t)written;
+  return written;
 }
 
-uint32_t Uart_Write_Direct(const void* data, size_t len) {
+size_t Uart_Write_Direct(const void* data, size_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
   if (Kernel_Mutex_Lock(&tx_hardware_mutex) != S_SUCCESS) return 0;
 
@@ -121,11 +121,11 @@ uint32_t Uart_Write_Direct(const void* data, size_t len) {
   return written == UINT32_MAX ? 0 : written;
 }
 
-__attribute__((section(".user_text"))) uint32_t
+__attribute__((section(".user_text"))) size_t
 Uart_Queue_Write(const char* str) {
   if (str == 0) return 0;
 
-  uint32_t amount = 0;
+  size_t amount = 0;
   Mutex_Lock(&tx_producer_mutex);
   for (uint32_t i = 0; str[i] != '\0'; i++) {
     amount += Queue_Character(str[i]);
@@ -134,9 +134,9 @@ Uart_Queue_Write(const char* str) {
   return amount;
 }
 
-__attribute__((section(".user_text"))) uint32_t Uart_Queue_Write_Char(char c) {
+__attribute__((section(".user_text"))) size_t Uart_Queue_Write_Char(char c) {
   Mutex_Lock(&tx_producer_mutex);
-  uint32_t amount = Queue_Character(c);
+  size_t amount = Queue_Character(c);
   Mutex_Unlock(&tx_producer_mutex);
   return amount;
 }

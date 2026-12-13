@@ -14,6 +14,9 @@
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
+#include "third_party/LittleFS/lfs.h"
+
+#define EOS_ERR_TO_UINT32(error) ((uint32_t)(eos_err_code_t)(error))
 
 extern mutex_t tasks_mutex;
 extern uint8_t __user_ram_start;
@@ -73,12 +76,12 @@ static uint32_t Syscall_Create(const char *name, void (*entry)(void *param),
 }
 
 static uint32_t Syscall_Wakeup(uint32_t tid) {
-  if (tid == 0) return 0;
+  if (tid == 0) return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   Kernel_Mutex_Lock(&tasks_mutex);
   task_t *task = Get_Task(tid);
   if (task == 0) {
     Kernel_Mutex_Unlock(&tasks_mutex);
-    return 0;
+    return EOS_ERR_TO_UINT32(EOS_ERR_NO_ENTRY);
   }
   critical_state_t state = Enter_Critical();
   if (task->state == T_WAITING) task->state = T_READY;
@@ -90,7 +93,7 @@ static uint32_t Syscall_Wakeup(uint32_t tid) {
 static void Syscall_Sleep(uint32_t ticks) { Kernel_Task_Sleep(ticks); }
 
 static uint32_t Syscall_Wait(uint32_t tid) {
-  if (tid == 0) return WAIT_RESULT_INVALID;
+  if (tid == 0) return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
 
   Kernel_Mutex_Lock(&tasks_mutex);
   uint32_t result = WAIT_RESULT_INVALID;
@@ -111,7 +114,8 @@ static uint32_t Syscall_Wait(uint32_t tid) {
 }
 
 static uint32_t Syscall_Read(int fd, void *buf, size_t len) {
-  if (!Is_User_Writable_Buffer(buf, len)) return UINT32_MAX;
+  if (!Is_User_Writable_Buffer(buf, len))
+    return EOS_ERR_TO_UINT32(EOS_ERR_FAULT);
   return Read_Fd(fd, buf, len);
 }
 
@@ -123,7 +127,8 @@ static uint32_t Syscall_Get_Tid() {
 }
 
 static uint32_t Syscall_Write(int fd, const void *buf, size_t len) {
-  if (!Is_User_Readable_Buffer(buf, len)) return UINT32_MAX;
+  if (!Is_User_Readable_Buffer(buf, len))
+    return EOS_ERR_TO_UINT32(EOS_ERR_FAULT);
   return Write_Fd(fd, buf, len);
 }
 
@@ -145,20 +150,21 @@ static int Copy_User_String(char *dst, size_t dst_size, const char *src) {
 }
 
 static uint32_t Syscall_Open(const char *path, int flags) {
-  if (path == 0) return (uint32_t)-1;
+  if (path == 0) return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   char path_buf[SYSCALL_MAX_STRING_SIZE];
   if (!Is_User_Readable_Buffer(path, sizeof(path_buf))) {
     if (!Copy_User_String(path_buf, sizeof(path_buf), path))
-      return (uint32_t)-1;
+      return EOS_ERR_TO_UINT32(EOS_ERR_FAULT);
   } else {
     size_t len = strnlen(path, SYSCALL_MAX_STRING_SIZE);
     // Cannot proccess very long string
-    if (len >= SYSCALL_MAX_STRING_SIZE) return (uint32_t)-1;
+    if (len >= SYSCALL_MAX_STRING_SIZE)
+      return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
     strlcpy(path_buf, path, len + 1);
   }
 
   struct fs_file *file = FS_Open(path_buf, flags);
-  if (file == 0) return (uint32_t)-1;
+  if (file == 0) return EOS_ERR_TO_UINT32(EOS_ERR_NO_ENTRY);
 
   fd_entry_flags fd_flags = 0;
   if (flags & FS_O_WRITE) fd_flags |= FDFL_WRITABLE;
@@ -167,7 +173,7 @@ static uint32_t Syscall_Open(const char *path, int flags) {
   int fd = Alloc_Fd(FD_TYPE_FILE, fd_flags, file);
   if (fd < 0) {
     FS_Close(file);
-    return (uint32_t)-1;
+    return EOS_ERR_TO_UINT32(EOS_ERR_NO_MEM);
   }
 
   return (uint32_t)fd;
@@ -176,69 +182,80 @@ static uint32_t Syscall_Open(const char *path, int flags) {
 static uint32_t Syscall_Close(int fd) {
   if (Get_Type_Fd(fd) == FD_TYPE_FILE) {
     struct fs_file *file = Get_Context_Fd(fd);
-    if (file == 0) return (uint32_t)-1;
+    if (file == 0) return EOS_ERR_TO_UINT32(EOS_ERR_BAD_FD);
     int err = FS_Close(file);
-    if (err != 0) return (uint32_t)err;
+    if (err != EOS_ERR_OK) return EOS_ERR_TO_UINT32(err);
   }
-  return (uint32_t)Free_Fd(fd);
+  eos_err_code_t err = Free_Fd(fd);
+  return EOS_ERR_TO_UINT32(err);
 }
 
-static off_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
-  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return -1;
+static uint32_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
+  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return EOS_ERR_TO_UINT32(EOS_ERR_BAD_FD);
   struct fs_file *file = Get_Context_Fd(fd);
   return FS_Seek(file, offset, whence);
 }
 
 static uint32_t Syscall_Mutex_Lock(mutex_t *mtx) {
-  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t))) return S_INVALID_ARGUMENT;
-  return Kernel_Mutex_Lock(mtx);
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)))
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
+  eos_err_code_t err = Kernel_Mutex_Lock(mtx);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Mutex_Unlock(mutex_t *mtx) {
-  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t))) return S_INVALID_ARGUMENT;
-  return Kernel_Mutex_Unlock(mtx);
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)))
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
+  eos_err_code_t err = Kernel_Mutex_Unlock(mtx);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Mutex_Try_Lock(mutex_t *mtx) {
-  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t))) return S_INVALID_ARGUMENT;
-  return Kernel_Mutex_Try_Lock(mtx);
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)))
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
+  eos_err_code_t err = Kernel_Mutex_Try_Lock(mtx);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Semaphore_Give(semaphore_counter_t *sem) {
   if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_counter_t)))
-    return S_INVALID_ARGUMENT;
-  return Kernel_Semaphore_Counter_Give(sem);
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
+  eos_err_code_t err = Kernel_Semaphore_Counter_Give(sem);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Semaphore_Take(semaphore_counter_t *sem) {
   if (!Is_User_Writable_Buffer(sem, sizeof(semaphore_counter_t)))
-    return S_INVALID_ARGUMENT;
-  return Kernel_Semaphore_Counter_Take(sem);
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
+  eos_err_code_t err = Kernel_Semaphore_Counter_Take(sem);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Event_Wait(event_t *evt, event_wait_bits_t mask,
                                    event_flag_bits_t wait_flags) {
   if (!Is_User_Writable_Buffer(evt, sizeof(event_t)) ||
       !Is_Aligned(evt, _Alignof(event_t))) {
-    return S_INVALID_ARGUMENT;
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   }
-  return Kernel_Event_Wait(evt, mask, wait_flags);
+  eos_err_code_t err = Kernel_Event_Wait(evt, mask, wait_flags);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Event_Signal(event_t *evt, event_wait_bits_t mask,
                                      event_signal_flag_bits_t signal_flags) {
   if (!Is_User_Writable_Buffer(evt, sizeof(event_t)) ||
       !Is_Aligned(evt, _Alignof(event_t))) {
-    return S_INVALID_ARGUMENT;
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   }
-  return Kernel_Event_Signal(evt, mask, signal_flags);
+  eos_err_code_t err = Kernel_Event_Signal(evt, mask, signal_flags);
+  return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Event_Clear_Bits(event_t *evt, event_wait_bits_t mask,
                                          event_wait_bits_t *previous_mask) {
   if (!Is_User_Writable_Buffer(evt, sizeof(event_t)) ||
       !Is_Aligned(evt, _Alignof(event_t))) {
-    return S_INVALID_ARGUMENT;
+    return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   }
   if (previous_mask) {
     if (!Is_User_Writable_Buffer(previous_mask, sizeof(*previous_mask)) ||
@@ -332,7 +349,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
           (uint32_t)Syscall_Seek((int)arg0, (off_t)arg1, (enum seek_mode)arg2);
       break;
     default:
-      *ret = (uint32_t)-1;
+      *ret = EOS_ERR_TO_UINT32(EOS_ERR_ERROR);
       break;
   }
 }

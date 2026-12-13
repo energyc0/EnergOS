@@ -1,6 +1,8 @@
 #ifndef KERNEL_CONFIG_H
 #define KERNEL_CONFIG_H
 
+#include "portable_config.h"
+
 // Switch context every CONTEXT_SWITCH_TICKS ticks.
 #define CONTEXT_SWITCH_TICKS 50
 
@@ -8,7 +10,7 @@
 #define KERNEL_CORE_COUNT 1
 #endif
 
-#define TASK_STACK_SIZE 512
+#define TASK_STACK_SIZE 512u
 #define NTASKS 16
 
 #define F_CPU 16000000UL
@@ -21,9 +23,6 @@
 // Maximum number of file descriptors globally
 #define FD_NUM 16
 
-// External memory
-#define W25Q64
-
 #define LFS_OPEN_FILE_BUF_SIZE 512
 
 // With null-terminator
@@ -33,12 +32,6 @@
 
 #define UART_RX_DMA_BUFFER_SIZE 128u
 #define UART_RX_RING_BUFFER_SIZE 1024u
-
-// USART for user read/write operations
-#define USART_USER USART2
-
-// USART for transfering files between host and device
-#define USART_FILE USART1
 
 #define UART_DMA_RX_IRQ_PREEMPT_PRIORITY 0
 #define UART_DMA_RX_IRQ_SUB_PRIORITY 0

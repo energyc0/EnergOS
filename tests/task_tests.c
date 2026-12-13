@@ -30,7 +30,8 @@ int main(void) {
   TEST_CHECK(Task_Create(0, Entry, &parameter, T_USER) == 0);
   TEST_CHECK(Task_Create("invalid", 0, &parameter, T_USER) == 0);
   TEST_CHECK(
-      Task_Create("invalid", Entry, &parameter, (enum task_privilege)2) == 0);
+      Task_Create("invalid", Entry, &parameter, (enum task_privilege)2) ==
+      0);
 
   uint32_t first_tid = Task_Create("first", Entry, &parameter, T_USER);
   uint32_t *first_stack = last_stack;

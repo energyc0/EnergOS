@@ -14,7 +14,8 @@ add_library(LFS
 	LittleFS/lfs.c
 	LittleFS/lfs_util.c
 )
-target_compile_options(LFS PRIVATE
+
+target_compile_options(LFS PUBLIC
 	-include
 	${CMAKE_CURRENT_SOURCE_DIR}/lfs_config.h
 )

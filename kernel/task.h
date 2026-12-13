@@ -48,7 +48,8 @@ typedef struct task {
 uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
                      enum task_privilege privilege);
 
-void Task_Delete(task_t *task);
+// Deletes the task and returns its TID, or 0 if it cannot be deleted.
+uint32_t Task_Delete(task_t *task);
 
 void Kernel_Print_Tasks(void);
 

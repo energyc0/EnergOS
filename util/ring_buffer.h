@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdatomic.h>
+#include "kernel/typedefs.h"
 
 /*
   User MUST initialize ring_buffer before use all the operations, otherwise UB.
@@ -19,7 +20,8 @@ typedef struct ring_buffer {
 } ring_buffer_t;
 
 // Initialize a ring buffer over caller-owned storage. Returns 0 on success.
-int Ring_Buffer_Init(ring_buffer_t* ring_buffer, void* data, size_t capacity);
+eos_err_code_t Ring_Buffer_Init(ring_buffer_t* ring_buffer, void* data,
+                                size_t capacity);
 
 // Write/read as many bytes as fit/are available and return the byte count.
 // If user passes 0 for the ring buffer, data, or length, 0 is returned. The
@@ -33,7 +35,7 @@ size_t Ring_Buffer_Write(ring_buffer_t* ring_buffer, const void* data,
 size_t Ring_Buffer_Read(ring_buffer_t* ring_buffer, void* data, size_t length);
 
 // Discard all buffered bytes without changing its storage.
-void Ring_Buffer_Clear(ring_buffer_t* ring_buffer);
+eos_err_code_t Ring_Buffer_Clear(ring_buffer_t* ring_buffer);
 
 size_t Ring_Buffer_Size(const ring_buffer_t* ring_buffer);
 

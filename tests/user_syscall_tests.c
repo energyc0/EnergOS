@@ -57,7 +57,8 @@ static void Test_Simple_Calls(void) {
   TEST_CHECK(captured_syscall == SYSCALL_SLEEP && captured_args[0] == 27);
   TEST_CHECK(Wakeup(81) == result && captured_syscall == SYSCALL_WAKEUP);
   TEST_CHECK(captured_args[0] == 81);
-  TEST_CHECK(Close(7) == result && captured_syscall == SYSCALL_CLOSE);
+  TEST_CHECK(Close(7) == (eos_err_code_t)(int32_t)result &&
+             captured_syscall == SYSCALL_CLOSE);
   TEST_CHECK(captured_args[0] == 7);
 }
 
@@ -85,7 +86,7 @@ static void Test_Argument_Calls(void) {
   TEST_CHECK(captured_args[0] == 4 && captured_args[1] == (uint32_t)buffer);
   TEST_CHECK(captured_args[2] == 5);
 
-  TEST_CHECK(Open(path, FS_O_RDWR | FS_O_CREAT) == result);
+  TEST_CHECK(Open(path, FS_O_RDWR | FS_O_CREAT) == (int32_t)result);
   TEST_CHECK(captured_syscall == SYSCALL_OPEN);
   TEST_CHECK(captured_args[0] == (uint32_t)path);
   TEST_CHECK(captured_args[1] == (FS_O_RDWR | FS_O_CREAT));

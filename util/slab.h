@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "kernel/typedefs.h"
 
 #define SLAB_MIN_OBJ_SIZE sizeof(void*)
 // Align memory to word boundary (4 bytes for 32-bit MCUs)
@@ -29,8 +30,8 @@ typedef struct slab {
     req_obj_size - Requested size of one object
     return 0 on success, -1 on error (e.g., memory too small)
  */
-int Slab_Init(slab_t* slab, void* memory, size_t memory_size,
-              size_t req_obj_size);
+eos_err_code_t Slab_Init(slab_t* slab, void* memory, size_t memory_size,
+                         size_t req_obj_size);
 
 /**
     Allocate one object from slab
@@ -45,6 +46,6 @@ void* Slab_Alloc(slab_t* slab);
     ptr - Pointer to object to free (must have been obtained via slab_alloc)
     return 0 on error, 1 on success.
  */
-int Slab_Free(slab_t* slab, void* ptr);
+eos_err_code_t Slab_Free(slab_t* slab, void* ptr);
 
 #endif

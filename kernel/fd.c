@@ -26,7 +26,7 @@ static int Is_Used_Fd(const struct fd_entry* ent) {
   return (ent->flags & FDFL_USED) != 0;
 }
 
-static uint32_t Uart_Read(void* context, void* buf, size_t len) {
+static size_t Uart_Read(void* context, void* buf, size_t len) {
   (void)context;
   static mutex_t uart_rx_mutex = MUTEX_INIT();
   if (buf == 0 || len == 0) return 0;
@@ -37,22 +37,22 @@ static uint32_t Uart_Read(void* context, void* buf, size_t len) {
   return result;
 }
 
-static uint32_t Uart_Write(void* context, const void* buf, size_t len) {
+static size_t Uart_Write(void* context, const void* buf, size_t len) {
   (void)context;
   return Uart_Queue_Write_Buffer(buf, len);
 }
 
-static uint32_t Uart_Write_Dir(void* context, const void* buf, size_t len) {
+static size_t Uart_Write_Dir(void* context, const void* buf, size_t len) {
   (void)context;
   return Uart_Write_Direct(buf, len);
 }
 
-static uint32_t File_Read(void* context, void* buf, size_t len) {
-  return (uint32_t)FS_Read(context, buf, len);
+static size_t File_Read(void* context, void* buf, size_t len) {
+  return FS_Read(context, buf, len);
 }
 
-static uint32_t File_Write(void* context, const void* buf, size_t len) {
-  return (uint32_t)FS_Write(context, buf, len);
+static size_t File_Write(void* context, const void* buf, size_t len) {
+  return FS_Write(context, buf, len);
 }
 
 static const struct fd_ops uart_que_ops = {
@@ -76,7 +76,7 @@ static const struct fd_ops* fd_type_ops[] = {
     [FD_TYPE_FILE] = &file_ops,
 };
 
-void Init_Fd_Table(void) {
+eos_err_code_t Init_Fd_Table(void) {
   kassert(FD_NUM > FD_STDERR &&
           "Not enough file descriptors to allocate standard streams.");
 
@@ -95,6 +95,7 @@ void Init_Fd_Table(void) {
       .ops = &uart_dir_ops,
       .flags = FDFL_USED | FDFL_GLOBAL | FDFL_WRITABLE,
   };
+  return EOS_ERR_OK;
 }
 
 int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context) {
@@ -137,31 +138,31 @@ static struct fd_entry* Get_Fd(int fd, fd_entry_flags access) {
   return result;
 }
 
-uint32_t Read_Fd(int fd, void* buf, size_t len) {
+size_t Read_Fd(int fd, void* buf, size_t len) {
   struct fd_entry* ent = Get_Fd(fd, FDFL_READABLE);
   if ((buf == 0 && len != 0) || ent == 0 || ent->ops->read == 0)
-    return UINT32_MAX;
+    return (size_t)EOS_ERR_BAD_FD;
   return ent->ops->read(ent->context, buf, len);
 }
 
-uint32_t Write_Fd(int fd, const void* buf, size_t len) {
+size_t Write_Fd(int fd, const void* buf, size_t len) {
   struct fd_entry* ent = Get_Fd(fd, FDFL_WRITABLE);
   if ((buf == 0 && len != 0) || ent == 0 || ent->ops->write == 0)
-    return UINT32_MAX;
+    return (size_t)EOS_ERR_BAD_FD;
   return ent->ops->write(ent->context, buf, len);
 }
 
-int Free_Fd(int fd) {
+eos_err_code_t Free_Fd(int fd) {
   task_t* task = Get_Current_Task();
-  if (fd < 0 || fd >= FD_NUM || task == 0) return -1;
-  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
+  if (fd < 0 || fd >= FD_NUM || task == 0) return EOS_ERR_BAD_FD;
+  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return EOS_ERR_BUSY;
 
   struct fd_entry* ent = &global_fds[fd];
-  int result = -1;
+  eos_err_code_t result = EOS_ERR_BAD_FD;
   if (Is_Used_Fd(ent) &&
       (ent->owner_tid == task->tid || (ent->flags & FDFL_GLOBAL))) {
     ent->flags = (ent->flags & ~FDFL_USED);
-    result = 0;
+    result = EOS_ERR_OK;
   }
 
   Kernel_Mutex_Unlock(&fd_table_mutex);

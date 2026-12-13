@@ -32,7 +32,7 @@ sync_result_t Kernel_Mutex_Unlock(mutex_t *mutex) {
   return mutex == 0 ? S_INVALID_ARGUMENT : S_SUCCESS;
 }
 
-int FS_Read(struct fs_file *file, void *buf, size_t len) {
+size_t FS_Read(struct fs_file *file, void *buf, size_t len) {
   last_context = file;
   last_buffer = buf;
   last_length = len;
@@ -40,25 +40,25 @@ int FS_Read(struct fs_file *file, void *buf, size_t len) {
   return file_read_result;
 }
 
-int FS_Write(struct fs_file *file, const void *buf, size_t len) {
+size_t FS_Write(struct fs_file *file, const void *buf, size_t len) {
   last_context = file;
   last_const_buffer = buf;
   last_length = len;
   return file_write_result;
 }
 
-uint32_t Uart_Queue_Write_Buffer(const void *buf, size_t len) {
+size_t Uart_Queue_Write_Buffer(const void *buf, size_t len) {
   last_buffer = (void *)buf;
   last_length = len;
   queue_write_calls++;
-  return (uint32_t)len;
+  return len;
 }
 
-uint32_t Uart_Write_Direct(const void *buf, size_t len) {
+size_t Uart_Write_Direct(const void *buf, size_t len) {
   last_const_buffer = buf;
   last_length = len;
   direct_write_calls++;
-  return (uint32_t)len;
+  return len;
 }
 
 uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t len) {
@@ -82,8 +82,10 @@ static void Test_Standard_Descriptors(void) {
   TEST_CHECK(Read_Fd(FD_STDIN, input, sizeof(input)) == sizeof(input));
   TEST_CHECK(last_buffer == input && last_length == sizeof(input));
   TEST_CHECK(read_calls == 1);
-  TEST_CHECK(Read_Fd(FD_STDOUT, input, sizeof(input)) == UINT32_MAX);
-  TEST_CHECK(Write_Fd(FD_STDIN, output, sizeof(output)) == UINT32_MAX);
+  TEST_CHECK(Read_Fd(FD_STDOUT, input, sizeof(input)) ==
+             (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Write_Fd(FD_STDIN, output, sizeof(output)) ==
+             (size_t)EOS_ERR_BAD_FD);
 
   queue_write_calls = 0;
   direct_write_calls = 0;
@@ -92,15 +94,17 @@ static void Test_Standard_Descriptors(void) {
   TEST_CHECK(Write_Fd(FD_STDERR, output, sizeof(output)) == sizeof(output));
   TEST_CHECK(direct_write_calls == 1 && queue_write_calls == 1);
   TEST_CHECK(last_const_buffer == output && last_length == sizeof(output));
-  TEST_CHECK(Free_Fd(FD_STDIN) == 0);
+  TEST_CHECK(Free_Fd(FD_STDIN) == EOS_ERR_OK);
   TEST_CHECK(Get_Type_Fd(FD_STDIN) == FD_TYPE_INVALID);
-  TEST_CHECK(Read_Fd(FD_STDIN, input, sizeof(input)) == UINT32_MAX);
-  TEST_CHECK(Free_Fd(FD_STDOUT) == 0);
+  TEST_CHECK(Read_Fd(FD_STDIN, input, sizeof(input)) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Free_Fd(FD_STDOUT) == EOS_ERR_OK);
   TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_INVALID);
-  TEST_CHECK(Write_Fd(FD_STDOUT, output, sizeof(output)) == UINT32_MAX);
-  TEST_CHECK(Free_Fd(FD_STDERR) == 0);
+  TEST_CHECK(Write_Fd(FD_STDOUT, output, sizeof(output)) ==
+             (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Free_Fd(FD_STDERR) == EOS_ERR_OK);
   TEST_CHECK(Get_Type_Fd(FD_STDERR) == FD_TYPE_INVALID);
-  TEST_CHECK(Write_Fd(FD_STDERR, output, sizeof(output)) == UINT32_MAX);
+  TEST_CHECK(Write_Fd(FD_STDERR, output, sizeof(output)) ==
+             (size_t)EOS_ERR_BAD_FD);
 
   Init_Fd_Table();
   TEST_CHECK(Get_Type_Fd(FD_STDIN) == FD_TYPE_UART_QUEUE);
@@ -131,25 +135,25 @@ static void Test_Allocated_Descriptors(void) {
   current_task = &task_b;
   TEST_CHECK(Get_Context_Fd(fd) == 0);
   TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
-  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
-  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
-  TEST_CHECK(Free_Fd(fd) == -1);
+  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Free_Fd(fd) == EOS_ERR_BAD_FD);
 
   current_task = &task_a;
-  TEST_CHECK(Read_Fd(fd, 0, 1) == UINT32_MAX);
-  TEST_CHECK(Write_Fd(fd, 0, 1) == UINT32_MAX);
+  TEST_CHECK(Read_Fd(fd, 0, 1) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Write_Fd(fd, 0, 1) == (size_t)EOS_ERR_BAD_FD);
   TEST_CHECK(Read_Fd(fd, 0, 0) == (uint32_t)file_read_result);
   TEST_CHECK(last_buffer == 0 && last_length == 0);
-  TEST_CHECK(Free_Fd(fd) == 0);
-  TEST_CHECK(Free_Fd(fd) == -1);
+  TEST_CHECK(Free_Fd(fd) == EOS_ERR_OK);
+  TEST_CHECK(Free_Fd(fd) == EOS_ERR_BAD_FD);
   TEST_CHECK(Get_Context_Fd(fd) == 0);
   TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
-  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
-  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == UINT32_MAX);
-  TEST_CHECK(Free_Fd(-1) == -1);
-  TEST_CHECK(Free_Fd(FD_NUM) == -1);
-  TEST_CHECK(Read_Fd(-1, bytes, sizeof(bytes)) == UINT32_MAX);
-  TEST_CHECK(Write_Fd(FD_NUM, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Read_Fd(fd, bytes, sizeof(bytes)) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Write_Fd(fd, bytes, sizeof(bytes)) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Free_Fd(-1) == EOS_ERR_BAD_FD);
+  TEST_CHECK(Free_Fd(FD_NUM) == EOS_ERR_BAD_FD);
+  TEST_CHECK(Read_Fd(-1, bytes, sizeof(bytes)) == (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Write_Fd(FD_NUM, bytes, sizeof(bytes)) == (size_t)EOS_ERR_BAD_FD);
   TEST_CHECK(Get_Context_Fd(-1) == 0);
   TEST_CHECK(Get_Type_Fd(FD_NUM) == FD_TYPE_INVALID);
 
@@ -157,21 +161,23 @@ static void Test_Allocated_Descriptors(void) {
   TEST_CHECK(read_only == 3);
   TEST_CHECK(Read_Fd(read_only, bytes, sizeof(bytes)) ==
              (uint32_t)file_read_result);
-  TEST_CHECK(Write_Fd(read_only, bytes, sizeof(bytes)) == UINT32_MAX);
-  TEST_CHECK(Free_Fd(read_only) == 0);
+  TEST_CHECK(Write_Fd(read_only, bytes, sizeof(bytes)) ==
+             (size_t)EOS_ERR_BAD_FD);
+  TEST_CHECK(Free_Fd(read_only) == EOS_ERR_OK);
 
   int write_only = Alloc_Fd(FD_TYPE_FILE, FDFL_WRITABLE, &context);
   TEST_CHECK(write_only == 3);
-  TEST_CHECK(Read_Fd(write_only, bytes, sizeof(bytes)) == UINT32_MAX);
+  TEST_CHECK(Read_Fd(write_only, bytes, sizeof(bytes)) ==
+             (size_t)EOS_ERR_BAD_FD);
   TEST_CHECK(Write_Fd(write_only, bytes, sizeof(bytes)) ==
              (uint32_t)file_write_result);
-  TEST_CHECK(Free_Fd(write_only) == 0);
+  TEST_CHECK(Free_Fd(write_only) == EOS_ERR_OK);
 
   int global_fd = Alloc_Fd(FD_TYPE_FILE, FDFL_GLOBAL | FDFL_READABLE, &context);
   TEST_CHECK(global_fd == 3);
   current_task = &task_b;
   TEST_CHECK(Get_Context_Fd(global_fd) == &context);
-  TEST_CHECK(Free_Fd(global_fd) == 0);
+  TEST_CHECK(Free_Fd(global_fd) == EOS_ERR_OK);
   current_task = &task_a;
 }
 
@@ -185,7 +191,8 @@ static void Test_Exhaustion_And_Standard_Reinitialization(void) {
   }
   TEST_CHECK(count == FD_NUM - 3);
   TEST_CHECK(Alloc_Fd(FD_TYPE_FILE, 0, 0) == -1);
-  for (uint32_t i = 0; i < count; i++) TEST_CHECK(Free_Fd(allocated[i]) == 0);
+  for (uint32_t i = 0; i < count; i++)
+    TEST_CHECK(Free_Fd(allocated[i]) == EOS_ERR_OK);
 
   uint8_t probe;
   int context = 42;
@@ -196,7 +203,7 @@ static void Test_Exhaustion_And_Standard_Reinitialization(void) {
   TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_FILE);
   TEST_CHECK(Get_Context_Fd(fd) == &context);
   TEST_CHECK(Read_Fd(fd, &probe, sizeof(probe)) == (uint32_t)file_read_result);
-  TEST_CHECK(Free_Fd(fd) == 0);
+  TEST_CHECK(Free_Fd(fd) == EOS_ERR_OK);
   TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
   TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_UART_QUEUE);
 }

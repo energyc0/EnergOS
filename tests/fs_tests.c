@@ -53,8 +53,8 @@ static int Block_Sync(const struct lfs_config *config) {
   return LFS_ERR_OK;
 }
 
-int LFS_Mid_Init(struct lfs_config *config) {
-  if (config == 0) return LFS_ERR_INVAL;
+eos_err_code_t LFS_Mid_Init(struct lfs_config *config) {
+  if (config == 0) return EOS_ERR_INVALID_ARGUMENT;
   *config = (struct lfs_config){
       .read = Block_Read,
       .prog = Block_Program,
@@ -71,7 +71,7 @@ int LFS_Mid_Init(struct lfs_config *config) {
       .prog_buffer = prog_buffer,
       .lookahead_buffer = lookahead_buffer,
   };
-  return 0;
+  return EOS_ERR_OK;
 }
 
 static void Test_Create_Read_Seek(void) {
@@ -79,8 +79,8 @@ static void Test_Create_Read_Seek(void) {
   char readback[sizeof(contents)] = {0};
   struct fs_file *file = FS_Open("/log.bin", FS_O_CREAT | FS_O_RDWR);
   TEST_CHECK(file != 0);
-  TEST_CHECK(FS_Read(file, 0, 1) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Write(file, 0, 1) == LFS_ERR_INVAL);
+  TEST_CHECK(FS_Read(file, 0, 1) == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Write(file, 0, 1) == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
   TEST_CHECK(FS_Read(file, 0, 0) == 0);
   TEST_CHECK(FS_Write(file, 0, 0) == 0);
   TEST_CHECK(FS_Write(file, contents, sizeof(contents)) == sizeof(contents));
@@ -93,13 +93,15 @@ static void Test_Create_Read_Seek(void) {
   TEST_CHECK(FS_Seek(file, 0, FS_SEEK_END) == (off_t)sizeof(contents));
   TEST_CHECK(FS_Seek(file, -4, FS_SEEK_CUR) == (off_t)sizeof(contents) - 4);
   TEST_CHECK(FS_Seek(file, -2, FS_SEEK_END) == (off_t)sizeof(contents) - 2);
-  TEST_CHECK(FS_Seek(file, -1, FS_SEEK_SET) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Seek(file, 0, (enum seek_mode)99) == LFS_ERR_INVAL);
+  TEST_CHECK(FS_Seek(file, -1, FS_SEEK_SET) ==
+             (off_t)EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Seek(file, 0, (enum seek_mode)99) ==
+             (off_t)EOS_ERR_INVALID_ARGUMENT);
   TEST_CHECK(FS_Close(file) == 0);
 
   file = FS_Open("/log.bin", FS_O_READ);
   TEST_CHECK(file != 0);
-  TEST_CHECK(FS_Write(file, contents, 1) == LFS_ERR_BADF);
+  TEST_CHECK(FS_Write(file, contents, 1) == (uint32_t)EOS_ERR_BAD_FD);
   for (size_t i = 0; i < sizeof(readback); i++) readback[i] = 0;
   TEST_CHECK(FS_Read(file, readback, sizeof(readback)) == sizeof(readback));
   for (size_t i = 0; i < sizeof(contents); i++)
@@ -133,7 +135,8 @@ static void Test_Open_Flags_And_Limits(void) {
 
   file = FS_Open("/created", FS_O_CREAT | FS_O_WRITE);
   TEST_CHECK(file != 0);
-  TEST_CHECK(FS_Read(file, buffer, sizeof(buffer)) == LFS_ERR_BADF);
+  TEST_CHECK(FS_Read(file, buffer, sizeof(buffer)) ==
+             (uint32_t)EOS_ERR_BAD_FD);
   TEST_CHECK(FS_Close(file) == 0);
 
   struct fs_file *handles[FD_NUM];
@@ -150,8 +153,8 @@ static void Test_Free_Space(void) {
   uint32_t free_after_write;
   uint32_t free_after_truncate;
 
-  TEST_CHECK(FS_Get_Free_Space(0) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Get_Free_Space(&free_before) == 0);
+  TEST_CHECK(FS_Get_Free_Space(0) == EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Get_Free_Space(&free_before) == EOS_ERR_OK);
 
   for (uint32_t i = 0; i < sizeof(free_space_test_data); i++)
     free_space_test_data[i] = (uint8_t)i;
@@ -184,13 +187,16 @@ int main(void) {
 
   TEST_CHECK(FS_Init() == 0);
   TEST_CHECK(FS_Open(0, FS_O_READ) == 0);
-  TEST_CHECK(FS_Close(0) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Read(0, 0, 0) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Read(0, storage[0], 1) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Write(0, 0, 0) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Write(0, storage[0], 1) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Sync(0) == LFS_ERR_INVAL);
-  TEST_CHECK(FS_Seek(0, 0, FS_SEEK_SET) == LFS_ERR_INVAL);
+  TEST_CHECK(FS_Close(0) == EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Read(0, 0, 0) == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Read(0, storage[0], 1) ==
+             (uint32_t)EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Write(0, 0, 0) == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Write(0, storage[0], 1) ==
+             (uint32_t)EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Sync(0) == EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(FS_Seek(0, 0, FS_SEEK_SET) ==
+             (off_t)EOS_ERR_INVALID_ARGUMENT);
 
   Test_Free_Space();
   Test_Create_Read_Seek();

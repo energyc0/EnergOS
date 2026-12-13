@@ -35,18 +35,18 @@ uint32_t Wakeup(uint32_t tid);
 uint32_t Wait(uint32_t tid);
 
 // Read up to len bytes from fd into buf; returns the count read.
-uint32_t Read(int fd, void *buf, size_t len);
+size_t Read(int fd, void *buf, size_t len);
 
 // Write up to len bytes from buf to fd; returns the count written.
-uint32_t Write(int fd, const void *buf, size_t len);
+size_t Write(int fd, const void *buf, size_t len);
 
 // Close the given file descriptor.
 // Return 0 on success, negative value on failure.
-uint32_t Close(int fd);
+eos_err_code_t Close(int fd);
 
 // Open the given file with the given flags.
 // Return file descriptor on success, negative value on failure.
-uint32_t Open(const char *path, fs_open_flags flags);
+int32_t Open(const char *path, fs_open_flags flags);
 
 // Change the position of the file
 //

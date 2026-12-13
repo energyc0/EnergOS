@@ -16,13 +16,25 @@
 #include "util/slab.h"
 #include "uart_queue.h"
 
+#ifndef USE_MPU
+// NULL-terminator for reading non null-termnated strings
+#define STACK_CANARY 0xBEEBDE00
+#endif
+
 static task_t tasks[NTASKS];
 static slab_t tasks_slab;
 static int tasks_slab_initialized;
 
-static uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SIZE];
-static __attribute__((
-    section(".user_bss"))) uint32_t user_tasks_stack[NTASKS][TASK_STACK_SIZE];
+#ifdef USE_MPU
+#define TASK_STACK_ALIGNMENT __attribute__((aligned(GUARD_REGION_SIZE)))
+#else
+#define TASK_STACK_ALIGNMENT
+#endif
+
+static uint32_t kernel_tasks_stack[NTASKS]
+                                  [TASK_STACK_SIZE] TASK_STACK_ALIGNMENT;
+static __attribute__((section(".user_bss"))) uint32_t
+    user_tasks_stack[NTASKS][TASK_STACK_SIZE] TASK_STACK_ALIGNMENT;
 
 _Static_assert(offsetof(task_t, sp) == 0,
                "PendSV expects the saved stack pointer at offset zero");
@@ -99,9 +111,16 @@ static eos_err_code_t Init_Task_Slab(void) {
   return EOS_ERR_OK;
 }
 
+#ifndef USE_MPU
 static void Init_Task(task_t *task, uint32_t tid, const char *name,
                       void (*entry)(void *param), void *param,
                       enum task_privilege privilege) {
+#else
+static void Init_Task(task_t *task, uint32_t tid, const char *name,
+                      void (*entry)(void *param), void *param,
+                      enum task_privilege privilege, uint32_t *region_base,
+                      size_t region_size) {
+#endif
   size_t task_idx = (size_t)(task - tasks);
   uint32_t *task_stack;
   if (privilege == T_KERNEL)
@@ -109,7 +128,14 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
   else
     task_stack = user_tasks_stack[task_idx] + TASK_STACK_SIZE - 1;
   task->entry = entry;
+#ifndef USE_MPU
+  task->sp = pTask_Stack_Init(task_stack, entry, param, STACK_CANARY);
+#else
   task->sp = pTask_Stack_Init(task_stack, entry, param);
+  task->region_base = region_base;
+  task->region_size = pMpu_Size_Field(region_size);
+#endif
+
   strlcpy(task->name, name, sizeof(task->name));
   task->tid = tid;
   task->state = T_READY;
@@ -139,7 +165,21 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
   }
 
   *task = (task_t){0};
+#ifndef USE_MPU
   Init_Task(task, task_start_id++, name, entry, param, privilege);
+#else
+  uint32_t *region_base;
+  size_t region_size;
+  if (current_task) {
+    region_size = current_task->region_size;
+    region_base = current_task->region_base;
+  } else {
+    region_base = 0;
+    region_size = 0;
+  }
+  Init_Task(task, task_start_id++, name, entry, param, privilege, region_base,
+            region_size);
+#endif
   task_count++;
   uint32_t ret = task->tid;
   Kernel_Mutex_Unlock(&tasks_mutex);

@@ -84,7 +84,7 @@ void Kernel_Task_Sleep(uint32_t ticks) {
 }
 void Kernel_Print_Tasks(void) {}
 void pPend_Task_Switch(void) {}
-void pSet_Current_Task_Privilege(void) {}
+void pSet_Current_Task_Context(void) {}
 void pJump_First_Task(void) {}
 uint32_t pSystem_Call(uint32_t sysnum) {
   (void)sysnum;

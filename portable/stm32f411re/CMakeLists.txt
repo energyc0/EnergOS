@@ -8,6 +8,7 @@ task.c
 timer.c
 uart.c
 w25q64.c
+mpu.c
 )
 
 target_include_directories(PORT_LIB PUBLIC ${CMAKE_CURRENT_LIST_DIR} ${PORT_DIR})

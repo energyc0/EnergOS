@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include "kernel/kassert.h"
+#include "mpu.h"
 #include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
 #include "util/string.h"
@@ -35,6 +36,9 @@ extern uint32_t __kernel_bss_end__;
 extern uint32_t __user_bss_start__;
 extern uint32_t __user_bss_end__;
 
+extern uint32_t __boot_text_start;
+extern uint32_t __boot_text_end;
+
 extern uint32_t __kernel_text_start;
 extern uint32_t __kernel_text_end;
 extern uint32_t __kernel_ram_start;
@@ -42,6 +46,8 @@ extern uint32_t __kernel_ram_end;
 
 extern uint32_t __user_text_start;
 extern uint32_t __user_text_end;
+extern uint32_t __user_text_load_start;
+extern uint32_t __user_text_load_end;
 extern uint32_t __user_ram_start;
 extern uint32_t __user_ram_end;
 
@@ -64,50 +70,34 @@ static void GPIO_Init(void) {
 
 void pToggle_LED(void) { HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5); }
 
-static void Configure_MPU_Region(uint8_t number, uint32_t base_address,
-                                 uint8_t size, uint8_t access_permission,
-                                 uint8_t disable_exec) {
-  MPU_Region_InitTypeDef region = {0};
-
-  region.Enable = MPU_REGION_ENABLE;
-  region.Number = number;
-  region.BaseAddress = base_address;
-  region.Size = size;
-  region.SubRegionDisable = 0;
-  region.TypeExtField = MPU_TEX_LEVEL0;
-  region.AccessPermission = access_permission;
-  region.DisableExec = disable_exec;
-  region.IsShareable = MPU_ACCESS_NOT_SHAREABLE;
-  region.IsCacheable = MPU_ACCESS_NOT_CACHEABLE;
-  region.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
-
-  HAL_MPU_ConfigRegion(&region);
-}
-
 void Init_MPU(void) {
   SCB->SHCSR |= (SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk |
                  SCB_SHCSR_MEMFAULTENA_Msk);
 
   HAL_MPU_Disable();
 
-  Configure_MPU_Region(MPU_REGION_NUMBER0, (uint32_t)&__kernel_text_start,
-                       MPU_REGION_SIZE_256KB, MPU_REGION_PRIV_RO,
-                       MPU_INSTRUCTION_ACCESS_ENABLE);
-  Configure_MPU_Region(MPU_REGION_NUMBER1, (uint32_t)&__user_text_start,
-                       MPU_REGION_SIZE_256KB, MPU_REGION_PRIV_RO_URO,
-                       MPU_INSTRUCTION_ACCESS_ENABLE);
-  Configure_MPU_Region(MPU_REGION_NUMBER2, (uint32_t)&__kernel_ram_start,
-                       MPU_REGION_SIZE_64KB, MPU_REGION_PRIV_RW,
-                       MPU_INSTRUCTION_ACCESS_DISABLE);
-  Configure_MPU_Region(MPU_REGION_NUMBER3, (uint32_t)&__user_ram_start,
-                       MPU_REGION_SIZE_64KB, MPU_REGION_FULL_ACCESS,
-                       MPU_INSTRUCTION_ACCESS_DISABLE);
-  Configure_MPU_Region(MPU_REGION_NUMBER4, (uint32_t)&__periph_start,
-                       MPU_REGION_SIZE_1MB, MPU_REGION_PRIV_RW,
-                       MPU_INSTRUCTION_ACCESS_DISABLE);
-  Configure_MPU_Region(MPU_REGION_NUMBER5, (uint32_t)&__priv_periph_start,
-                       MPU_REGION_SIZE_1MB, MPU_REGION_PRIV_RW,
-                       MPU_INSTRUCTION_ACCESS_DISABLE);
+  // Static regions: boot area, the whole kernel text and the RAM areas.
+  Mpu_Set_Region(MPU_REGION_BOOT, (uint32_t)&__boot_text_start, MPU_BOOT_RASR);
+  Mpu_Set_Region(MPU_REGION_KERNEL_TEXT, (uint32_t)&__kernel_text_start,
+                 MPU_KERNEL_TEXT_RASR);
+  Mpu_Set_Region(MPU_REGION_KERNEL_RAM, (uint32_t)&__kernel_ram_start,
+                 MPU_KERNEL_RAM_RASR);
+  Mpu_Set_Region(MPU_REGION_USER_RAM, (uint32_t)&__user_ram_start,
+                 MPU_USER_RAM_RASR);
+
+  // Initially the whole user text area is mapped. The kernel text is already
+  // covered by MPU_REGION_KERNEL_TEXT. pSet_Current_Task_Context() replaces
+  // these regions with the current task's executable region on every switch.
+  // Peripherals are accessible to privileged tasks through the default memory
+  // map and stay inaccessible to unprivileged tasks.
+  Mpu_Set_Region(MPU_REGION_TASK0, (uint32_t)&__user_text_start,
+                 MPU_USER_TEXT_LOW_RASR);
+  Mpu_Set_Region(MPU_REGION_TASK1,
+                 (uint32_t)&__user_text_start + MPU_USER_TEXT_LOW_SIZE,
+                 MPU_USER_TEXT_HIGH_RASR);
+
+  __DSB();
+  __ISB();
 
   HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
 }

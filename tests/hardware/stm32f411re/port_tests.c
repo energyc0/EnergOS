@@ -81,11 +81,11 @@ static void Test_Privilege_SVC(test_svc_frame_t *frame) {
   test_current_task = &privilege_test_task;
 
   privilege_test_task.privilege = T_KERNEL;
-  pSet_Current_Task_Privilege();
+  pSet_Current_Task_Context();
   kernel_control = Read_Control();
 
   privilege_test_task.privilege = T_USER;
-  pSet_Current_Task_Privilege();
+  pSet_Current_Task_Context();
   user_control = Read_Control();
 
   Write_Control(previous_control);

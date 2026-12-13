@@ -1,16 +1,30 @@
 #ifndef PORTABLE_SCHEDULER_H
 #define PORTABLE_SCHEDULER_H
 
+#include <stddef.h>
 #include <stdint.h>
+#include "kernel_config.h"
 
+#ifndef USE_MPU
+// Must initialize stack of the starting task and set stack_canary,
+// returns new stack top.
+uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
+                           void *param, uint32_t stack_canary);
+
+#else
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param);
+#endif
 void pScheduler_Init(void);
 void pStart_First_Task(void);
 void pJump_First_Task(void);
-void pSet_Current_Task_Privilege(void);
 
 // High-priority task switch, used by the kernel to switch tasks
 void pPend_Task_Switch(void);
 
+#ifdef USE_MPU
+// Convert size of the region into bitfield for MPU register.
+// So we do not have to compute it in the context switch function.
+uint32_t pMpu_Size_Field(size_t);
+#endif
 #endif

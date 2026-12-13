@@ -24,6 +24,8 @@ extern uint8_t __user_ram_end;
 extern uint8_t __user_text_start;
 extern uint8_t __user_text_end;
 
+extern void pSet_Current_Task_Context(void);
+
 static int Is_User_Range(const void *buf, size_t len, uintptr_t region_start,
                          uintptr_t region_end) {
   if (len == 0) return 1;
@@ -276,7 +278,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
   (void)arg3;
   switch (sysnum) {
     case SYSCALL_JUMP_FIRST_TASK:
-      pSet_Current_Task_Privilege();
+      pSet_Current_Task_Context();
       pJump_First_Task();
       break;
     case SYSCALL_YIELD:

@@ -1,6 +1,7 @@
 #ifndef TASK_H
 #define TASK_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "portable/kernel_config.h"
@@ -25,6 +26,14 @@ typedef struct task {
   enum task_privilege privilege;
   void (*entry)(void *param);
   char name[TASK_NAME_MAX_SIZE];
+#ifdef USE_MPU
+  uint32_t *guard_base;
+
+  // Region base may be null, then configure to all user or kernel space.
+  // Else configure to the region_base base and region_size size.
+  uint32_t *region_base;
+  size_t region_size;
+#endif
 
   // Public memebers of the task_t struct.
   // These can be accessed by other tasks

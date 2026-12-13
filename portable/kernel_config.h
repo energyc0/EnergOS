@@ -10,6 +10,14 @@
 #define KERNEL_CORE_COUNT 1
 #endif
 
+#ifndef USE_MPU
+// How much uint32_t canaries set on the task stack
+#define STACK_CANARY_TIMES 1
+#else
+// 256 bytes
+#define GUARD_REGION_SIZE (1 << 8)
+#endif
+
 #define TASK_STACK_SIZE 512u
 #define NTASKS 16
 

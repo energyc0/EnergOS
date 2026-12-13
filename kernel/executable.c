@@ -1,5 +1,6 @@
 #include "executable.h"
 #include "fs.h"
+#include "kernel_config.h"
 
 int ENX_Load(struct fs_file* file) {
   if (!file) return 0;
@@ -13,6 +14,6 @@ int ENX_Load(struct fs_file* file) {
     return 0;
 
   if (header.magic_number != EXECUTABLE_MAGIC_NUMBER) return 0;
-
+  char buf[header
   return 1;
 }

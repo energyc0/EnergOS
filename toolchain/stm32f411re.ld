@@ -1,4 +1,4 @@
-INCLUDE memory_map.ld
+INCLUDE stm32f411re_memory_map.ld
 
 /* Entry Point */
 ENTRY(Reset_Handler)
@@ -6,7 +6,9 @@ ENTRY(Reset_Handler)
 /* Specify the memory areas */
 MEMORY
 {
+  FLASH_BOOT (rx) : ORIGIN = FLASH_BOOT_BASE, LENGTH = FLASH_BOOT_SIZE
   FLASH_KERNEL (rx) : ORIGIN = FLASH_KERNEL_BASE, LENGTH = FLASH_KERNEL_SIZE
+  FLASH_USER_LOAD (rx) : ORIGIN = FLASH_USER_LOAD_BASE, LENGTH = FLASH_USER_LOAD_SIZE
   FLASH_USER (rx) : ORIGIN = FLASH_USER_BASE, LENGTH = FLASH_USER_SIZE
 
   RAM_KERNEL (rw) : ORIGIN = SRAM_KERNEL_BASE, LENGTH = SRAM_KERNEL_SIZE
@@ -22,25 +24,37 @@ _estack = ORIGIN(RAM_KERNEL) + LENGTH(RAM_KERNEL);    /* end of RAM */
 /* Define output sections */
 SECTIONS
 {
-  /* The startup code goes first into FLASH_KERNEL */
+  /* The startup code goes first into FLASH_BOOT */
   .isr_vector :
   {
     . = ALIGN(4);
     KEEP(*(.isr_vector)) /* Startup code */
     . = ALIGN(4);
-  } >FLASH_KERNEL
+  } >FLASH_BOOT
 
-  /* The kernel program code and other data goes into FLASH_KERNEL */
+  /* Small support libraries share the boot area with the vector table.
+   * They are placed smallest-first so the remaining, larger libraries stay
+   * in FLASH_KERNEL. */
+  .boot_text :
+  {
+    . = ALIGN(4);
+
+    *libgcc.a:*(.text .text.* .glue_7 .glue_7t)
+    *libMIDDLEWARE.a:*(.text .text.* .glue_7 .glue_7t)
+    *libPORT_LIB.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
+
+    . = ALIGN(4);
+  } >FLASH_BOOT
+
+  /* The kernel program code and the large support libraries go into
+   * FLASH_KERNEL. */
   .kernel_text :
   {
     . = ALIGN(4);
 
     *CMakeFiles/energos.elf.dir/*.obj(.text .text.* .glue_7 .glue_7t .eh_frame)
-    *libPORT_LIB.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
     *libHAL.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
-    *libgcc.a:*(.text .text.* .glue_7 .glue_7t)
     *libLFS.a:*(.text .text.* .glue_7 .glue_7t)
-    *libMIDDLEWARE.a:*(.text .text.* .glue_7 .glue_7t)
     *(.glue_7 .glue_7t .vfp11_veneer .v4_bx .iplt)
 
     KEEP (*(.init))
@@ -188,13 +202,18 @@ SECTIONS
   } >RAM */
 
   
+  __boot_text_start   = ORIGIN(FLASH_BOOT);
+  __boot_text_end     = ORIGIN(FLASH_BOOT) + LENGTH(FLASH_BOOT);
+
   __kernel_text_start = ORIGIN(FLASH_KERNEL);
   __kernel_text_end   = ORIGIN(FLASH_KERNEL) + LENGTH(FLASH_KERNEL);
   __kernel_ram_start  = ORIGIN(RAM_KERNEL);
   __kernel_ram_end    = ORIGIN(RAM_KERNEL) + LENGTH(RAM_KERNEL);
 
-  __user_text_start   = ORIGIN(FLASH_USER);
+  __user_text_start     = ORIGIN(FLASH_USER);
   __user_text_end     = ORIGIN(FLASH_USER) + LENGTH(FLASH_USER);
+  __user_load_text_start   = ORIGIN(FLASH_USER_LOAD);
+  __user_load_text_end     = ORIGIN(FLASH_USER_LOAD) + LENGTH(FLASH_USER_LOAD);
   __user_ram_start    = ORIGIN(RAM_USER);
   __user_ram_end      = ORIGIN(RAM_USER) + LENGTH(RAM_USER);
 

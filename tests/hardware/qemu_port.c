@@ -26,7 +26,7 @@ void pEnable_IRQ(void) {}
 void pScheduler_Init(void) {}
 void pStart_First_Task(void) {}
 void pJump_First_Task(void) {}
-void pSet_Current_Task_Privilege(void) {}
+void pSet_Current_Task_Context(void) {}
 void pPend_Task_Switch(void) {}
 
 uint32_t pGet_Tick(void) { return 0; }

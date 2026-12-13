@@ -43,6 +43,7 @@ static void DMA_Task(void *param) {
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"3\n\r");
   pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"DMA complete\n\r");
   */
+  /*
   struct fs_file *file = FS_Open("file.txt", FS_O_READ);
   kassert(file);
   off_t file_size = FS_Seek(file, 0, FS_SEEK_END);
@@ -58,9 +59,10 @@ static void DMA_Task(void *param) {
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\n\r");
 
   pUART_Send(UART_CHANNEL_USER, (uint8_t *)file_buf, ret);
-  return;
-
   FS_Close(file);
+  return;
+  */
+
   const size_t size = 128;
   char buf[size];
   while (1) {

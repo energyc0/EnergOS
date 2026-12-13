@@ -16,4 +16,11 @@
 // USART for transfering files between host and device
 #define USART_FILE USART1
 
+#define MAX_EXECUTABLE_SIZE
+
+#define USE_MPU
+
+// 256 bytes
+#define MPU_RASR_SIZE 7
+
 #endif

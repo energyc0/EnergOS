@@ -227,7 +227,7 @@ static void Owner_Task(void *param) {
 
 static void Start_First_Task(test_svc_frame_t *frame) {
   TEST_CHECK(frame->r0 == SYSCALL_JUMP_FIRST_TASK);
-  pSet_Current_Task_Privilege();
+  pSet_Current_Task_Context();
   pJump_First_Task();
 }
 

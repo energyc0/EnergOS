@@ -149,14 +149,6 @@ static void Fault_Switch(handler_frame_t *regs, uint32_t exc_return) {
 }
 
 void HardFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {
-  // A MemManage fault that happens while the exception frame is being stacked
-  // (the usual result of overflowing a stack into the guard region) is
-  // escalated to a HardFault. Report the real cause instead of a generic one.
-  if ((SCB->HFSR & SCB_HFSR_FORCED_Msk) && (SCB->CFSR & 0xFFu)) {
-    MemFault_Handler_C(regs, exc_return);
-    return;
-  }
-
   Read_Registers(regs);
   Delete_Task_Elegantly("Hard Fault Detected!\r\n", Get_Current_Task());
   Fault_Switch(regs, exc_return);

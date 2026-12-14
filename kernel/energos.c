@@ -95,7 +95,7 @@ void main() {
   File_RX_TX_Init();
   //  Task_Create("File_Opener", File_Opener, 0, T_USER);
   kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL));
-  // kassert(Task_Create("Bad_Stack_Task", Bad_Stack_Task, 0, T_USER));
-  kassert(Task_Create("Task_Rec", Task_Rec, (void *)(0), T_KERNEL));
+  kassert(Task_Create("Bad_Stack_Task", Bad_Stack_Task, 0, T_USER));
+  // kassert(Task_Create("Task_Rec", Task_Rec, (void *)(0), T_KERNEL));
   Scheduler_Start();
 }

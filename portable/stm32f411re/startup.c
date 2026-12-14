@@ -96,6 +96,7 @@ void Init_MPU(void) {
                  (uint32_t)&__user_text_start + MPU_USER_TEXT_LOW_SIZE,
                  MPU_USER_TEXT_HIGH_RASR);
 
+  SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk;
   __DSB();
   __ISB();
 

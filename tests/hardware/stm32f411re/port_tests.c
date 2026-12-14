@@ -10,6 +10,7 @@
 #include "stm32f411xe.h"
 
 static void Test_Entry(void *param) { (void)param; }
+extern void pSet_Current_Task_Context(void);
 static task_t *test_current_task;
 static task_t privilege_test_task;
 static uint32_t previous_control;

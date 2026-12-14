@@ -106,13 +106,60 @@ void HardFault_Handler(void) {
       "ite eq          \n"
       "mrseq r0, msp   \n"
       "mrsne r0, psp   \n"
+      "mov r1, lr      \n"
       "b HardFault_Handler_C \n");
 }
 
-void HardFault_Handler_C(handler_frame_t *regs) {
+void MemFault_Handler_C(handler_frame_t *regs, uint32_t exc_return);
+
+extern void pSet_Current_Task_Context(void);
+extern void Scheduler_Switch(void);
+
+// CFSR and HFSR bits are sticky. Clear them after reporting, otherwise a later
+// unrelated fault would still show the old MemManage/guard status.
+static void Clear_Fault_Status(void) {
+  SCB->CFSR = SCB->CFSR;
+  SCB->HFSR = SCB->HFSR;
+  __DSB();
+}
+
+// Switch away from the faulting task.
+//
+// If the fault happened in thread mode (bit 2 of EXC_RETURN is set) the frame
+// on PSP is a normal task frame, so we can jump straight to the next task.
+//
+// If the fault happened while an exception frame was being stacked, EXC_RETURN
+// has bit 2 clear and a configurable-priority exception (usually SVCall) is
+// still active. Jumping to thread mode directly would raise INVPC. Instead we
+// rewrite the stacked return address to pJump_First_Task and return normally
+// from the fault; that trampoline then performs a valid exception return from
+// the active exception to the next task.
+static void Fault_Switch(handler_frame_t *regs, uint32_t exc_return) {
+  (void)regs;
+  (void)exc_return;
+  Clear_Fault_Status();
+  Scheduler_Switch();
+  pSet_Current_Task_Context();
+  if ((exc_return & 0x4u) == 0u) {
+    regs->pc = ((uint32_t)pJump_First_Task) | 1u;
+    return;
+  }
+
+  pJump_First_Task();
+}
+
+void HardFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {
+  // A MemManage fault that happens while the exception frame is being stacked
+  // (the usual result of overflowing a stack into the guard region) is
+  // escalated to a HardFault. Report the real cause instead of a generic one.
+  if ((SCB->HFSR & SCB_HFSR_FORCED_Msk) && (SCB->CFSR & 0xFFu)) {
+    MemFault_Handler_C(regs, exc_return);
+    return;
+  }
+
   Read_Registers(regs);
   Delete_Task_Elegantly("Hard Fault Detected!\r\n", Get_Current_Task());
-  pPend_Task_Switch();
+  Fault_Switch(regs, exc_return);
 }
 
 uint32_t pIRQ_Save(void) {
@@ -180,10 +227,11 @@ void MemFault_Handler(void) {
       "ite eq          \n"
       "mrseq r0, msp   \n"
       "mrsne r0, psp   \n"
+      "mov r1, lr      \n"
       "b MemFault_Handler_C \n");
 }
 
-void MemFault_Handler_C(handler_frame_t *regs) {
+void MemFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {
   task_t *task = Get_Current_Task();
   const char *msg = "MemFault\n\r";
 #ifdef DEBUG
@@ -212,8 +260,10 @@ void MemFault_Handler_C(handler_frame_t *regs) {
   if (g_fault_status & (1 << 3))
     pUART_Send_String(UART_CHANNEL_USER,
                       (uint8_t *)"Access violation on an EXC_RETURN\r\n");
+  if (g_fault_status & (1 << 4))
+    pUART_Send_String(UART_CHANNEL_USER,
+                      (uint8_t *)"Stacking error, stack overflow!\r\n");
 #endif
-  (void)regs;
   Delete_Task_Elegantly(msg, task);
-  pPend_Task_Switch();
+  Fault_Switch(regs, exc_return);
 }

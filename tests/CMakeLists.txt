@@ -88,6 +88,7 @@ add_qemu_test(sync_tests
   "${PROJECT_SOURCE_DIR}/kernel/sync.c"
   "${PROJECT_SOURCE_DIR}/kernel/task.c"
   "${PROJECT_SOURCE_DIR}/portable/stm32f411re/context_switch.S"
+  "${PROJECT_SOURCE_DIR}/portable/stm32f411re/mpu.c"
   "${PROJECT_SOURCE_DIR}/portable/stm32f411re/task.c"
   hardware/stm32f411re/sync_startup.S
 )

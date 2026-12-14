@@ -252,6 +252,16 @@ int pUART_Init(void) {
          UART_Handler_Init(UART_CHANNEL_FILE) == 1;
 }
 
+void pUART_Reset_Tx(uart_channel_t channel) {
+  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
+  if (uart_handler_dma == 0) return;
+
+  // A fault can interrupt HAL_UART_Transmit() after it has taken the lock and
+  // marked the handler busy. Fault handlers still need to report something.
+  uart_handler_dma->handler.gState = HAL_UART_STATE_READY;
+  uart_handler_dma->handler.Lock = HAL_UNLOCKED;
+}
+
 uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data,
                     size_t length) {
   UART_HandleTypeDef *handler = Get_UART_Handle(channel);

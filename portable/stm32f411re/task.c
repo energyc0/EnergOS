@@ -60,6 +60,7 @@ void pSet_Current_Task_Context(void) {
     region_rasr = MPU_RASR_VALUE(
         task->region_size,
         task->privilege == T_USER ? MPU_AP_PRIV_RO_URO : MPU_AP_PRIV_RO, 0u);
+    Mpu_Set_Region(MPU_REGION_TASK1, 0u, 0u);
   } else if (task->privilege == T_KERNEL) {
     // No dedicated region: map the whole kernel text area.
     region_base = (uint32_t)&__kernel_text_start;
@@ -80,8 +81,9 @@ void pSet_Current_Task_Context(void) {
 
   Mpu_Set_Region(MPU_REGION_TASK0, region_base, region_rasr);
 
-  // The guard region is the lowest part of the task stack. Region 7 has the
-  // highest priority among the MPU regions.
+  // The guard region is the dedicated no-access slot directly below the task
+  // stack (see Init_Task()). Region 7 has the highest priority among the MPU
+  // regions.
   Mpu_Set_Region(MPU_REGION_GUARD, (uint32_t)task->guard_base, MPU_GUARD_RASR);
 
   __DSB();

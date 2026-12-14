@@ -26,15 +26,23 @@ static slab_t tasks_slab;
 static int tasks_slab_initialized;
 
 #ifdef USE_MPU
+// Every stack is preceded by its own guard slot. The guard must not overlap a
+// neighbouring stack, otherwise an overflow of one task would trip the MPU
+// while the previous task is still using its own stack.
+#define TASK_GUARD_WORDS (GUARD_REGION_SIZE / sizeof(uint32_t))
 #define TASK_STACK_ALIGNMENT __attribute__((aligned(GUARD_REGION_SIZE)))
 #else
+#define TASK_GUARD_WORDS 0u
 #define TASK_STACK_ALIGNMENT
 #endif
 
-static uint32_t kernel_tasks_stack[NTASKS]
-                                  [TASK_STACK_SIZE] TASK_STACK_ALIGNMENT;
+// Guard slot followed by the usable stack.
+#define TASK_STACK_SLOT_SIZE (TASK_GUARD_WORDS + TASK_STACK_SIZE)
+
+static uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SLOT_SIZE]
+    TASK_STACK_ALIGNMENT;
 static __attribute__((section(".user_bss"))) uint32_t
-    user_tasks_stack[NTASKS][TASK_STACK_SIZE] TASK_STACK_ALIGNMENT;
+    user_tasks_stack[NTASKS][TASK_STACK_SLOT_SIZE] TASK_STACK_ALIGNMENT;
 
 _Static_assert(offsetof(task_t, sp) == 0,
                "PendSV expects the saved stack pointer at offset zero");
@@ -118,22 +126,26 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
 #else
 static void Init_Task(task_t *task, uint32_t tid, const char *name,
                       void (*entry)(void *param), void *param,
-                      enum task_privilege privilege, uint32_t *region_base,
-                      size_t region_size) {
+                      enum task_privilege privilege, size_t region_size,
+                      uint32_t *region_base) {
 #endif
   size_t task_idx = (size_t)(task - tasks);
-  uint32_t *task_stack;
-  if (privilege == T_KERNEL)
-    task_stack = kernel_tasks_stack[task_idx] + TASK_STACK_SIZE - 1;
-  else
-    task_stack = user_tasks_stack[task_idx] + TASK_STACK_SIZE - 1;
+  uint32_t *stack_slot = (privilege == T_KERNEL)
+                             ? kernel_tasks_stack[task_idx]
+                             : user_tasks_stack[task_idx];
+  // The usable stack follows its dedicated guard slot, so an overflow reaches
+  // the guard immediately (the stack grows downwards).
+  uint32_t *task_stack = stack_slot + TASK_GUARD_WORDS;
+
   task->entry = entry;
 #ifndef USE_MPU
-  task->sp = pTask_Stack_Init(task_stack, entry, param, STACK_CANARY);
+  task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param,
+                              STACK_CANARY);
 #else
-  task->sp = pTask_Stack_Init(task_stack, entry, param);
+  task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param);
   task->region_base = region_base;
   task->region_size = pMpu_Size_Field(region_size);
+  task->guard_base = stack_slot;
 #endif
 
   strlcpy(task->name, name, sizeof(task->name));
@@ -177,8 +189,8 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
     region_base = 0;
     region_size = 0;
   }
-  Init_Task(task, task_start_id++, name, entry, param, privilege, region_base,
-            region_size);
+  Init_Task(task, task_start_id++, name, entry, param, privilege, region_size,
+            region_base);
 #endif
   task_count++;
   uint32_t ret = task->tid;

@@ -11,6 +11,7 @@
 #include "test_support.h"
 
 extern task_t *current_task;
+extern void pSet_Current_Task_Context(void);
 
 static mutex_t test_mutex = MUTEX_INIT();
 static mutex_t dead_owner_mutex = MUTEX_INIT();
@@ -111,8 +112,11 @@ static void Test_Mutex_Dead_Owner(void) {
   owner->state = T_UNUSED;
   simulated_mutex_waiter.state = T_RUNNING;
   current_task = &simulated_mutex_waiter;
+  // A dead owner hands the mutex to the caller and reports S_DEADTASK so the
+  // caller can recover the abandoned resource, then owns it.
   TEST_CHECK(Kernel_Mutex_Lock(&dead_owner_mutex) == S_DEADTASK);
-  TEST_CHECK(Kernel_Mutex_Try_Lock(&dead_owner_mutex) == S_DEADTASK);
+  TEST_CHECK(Kernel_Mutex_Try_Lock(&dead_owner_mutex) == S_REENTER);
+  TEST_CHECK(Kernel_Mutex_Unlock(&dead_owner_mutex) == S_SUCCESS);
 
   current_task = owner;
   owner->state = T_RUNNING;

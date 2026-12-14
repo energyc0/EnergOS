@@ -208,6 +208,10 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
     return S_REENTER;
   }
   if (impl->owner->state == T_UNUSED) {
+    // The owner is gone (for example a task killed by a memory fault). Take
+    // the mutex over and report S_DEADTASK so the caller can recover whatever
+    // resource the dead owner left behind.
+    impl->owner = task;
     Exit_Critical(state);
     return S_DEADTASK;
   }
@@ -259,6 +263,8 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
     return S_REENTER;
   }
   if (impl->owner->state == T_UNUSED) {
+    // Same recovery as Kernel_Mutex_Lock: hand ownership to the caller.
+    impl->owner = task;
     Exit_Critical(state);
     return S_DEADTASK;
   }

@@ -24,6 +24,11 @@ uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data, size_t length);
 // return -1 on busy UART channel
 uint32_t pUART_Send_String(uart_channel_t channel, const uint8_t *str);
 
+// Release the TX lock left behind by an interrupted HAL_UART_Transmit().
+// Intended for fault handlers: without it the handler cannot print anything
+// because the UART still looks busy.
+void pUART_Reset_Tx(uart_channel_t channel);
+
 // Send a single byte, return number of bytes sent,
 // return -1 on busy UART channel
 uint32_t pUART_Send_Byte(uart_channel_t channel, uint8_t byte);

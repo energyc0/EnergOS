@@ -6,6 +6,7 @@
 #include "kassert.h"
 #include "task.h"
 #include "uart.h"
+#include "user/bad_task.h"
 #include "user/file_opener.h"
 #include "string.h"
 #include "user/syscall.h"
@@ -77,6 +78,14 @@ static void DMA_Task(void *param) {
   }
 }
 
+void Task_Rec(void *param) {
+  (void)param;
+  pUART_Send_Int(UART_CHANNEL_USER, (int32_t)(param));
+  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\n\r");
+  if ((uint32_t)param == 1000) return;
+  Task_Rec((void *)((int32_t)(param) + 1));
+}
+
 void main() {
   // Task_Create("p1", Printer, (void *)&arg1, T_USER);
   // Task_Create("p2", Printer, (void *)&arg2, T_USER);
@@ -85,6 +94,8 @@ void main() {
   kassert(FS_Init() == 0);
   File_RX_TX_Init();
   //  Task_Create("File_Opener", File_Opener, 0, T_USER);
-  kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL) != 0);
+  kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL));
+  // kassert(Task_Create("Bad_Stack_Task", Bad_Stack_Task, 0, T_USER));
+  kassert(Task_Create("Task_Rec", Task_Rec, (void *)(0), T_KERNEL));
   Scheduler_Start();
 }

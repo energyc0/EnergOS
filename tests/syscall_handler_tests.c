@@ -74,10 +74,7 @@ uint32_t Task_Create(const char *name, void (*entry)(void *), void *param,
   return EOS_ERR_OK;
 }
 
-uint32_t Task_Delete(task_t *task) {
-  (void)task;
-  return task->tid;
-}
+void Task_Free(task_t *task) { (void)task; }
 void Kernel_Task_Sleep(uint32_t ticks) {
   captured_sleep_ticks = ticks;
   task_sleep_calls++;

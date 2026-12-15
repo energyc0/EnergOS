@@ -169,6 +169,25 @@ eos_err_code_t Free_Fd(int fd) {
   return result;
 }
 
+void Fd_Release_Task(uint32_t tid) {
+  if (tid == 0) return;
+  sync_result_t lock_result = Kernel_Mutex_Lock(&fd_table_mutex);
+  if (lock_result != S_SUCCESS && lock_result != S_DEADTASK) return;
+
+  for (uint32_t i = 0; i < FD_NUM; i++) {
+    struct fd_entry* ent = &global_fds[i];
+    if (!Is_Used_Fd(ent) || (ent->flags & FDFL_GLOBAL) ||
+        ent->owner_tid != tid) {
+      continue;
+    }
+    if (ent->type == FD_TYPE_FILE && ent->context != 0)
+      FS_Close((struct fs_file*)ent->context);
+    *ent = (struct fd_entry){0};
+  }
+
+  Kernel_Mutex_Unlock(&fd_table_mutex);
+}
+
 void* Get_Context_Fd(int fd) {
   struct fd_entry* ent = Get_Fd(fd, 0);
   return ent == 0 ? 0 : ent->context;

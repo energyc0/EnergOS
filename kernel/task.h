@@ -7,13 +7,21 @@
 #include "portable/kernel_config.h"
 #include "typedefs.h"
 /*
-  T_UNUSED - task is not initialized.
+  T_UNUSED - task slot is free and can be reused.
   T_READY - task is ready to execute.
   T_RUNNING - this is the current task.
   T_WAITING - task is sleeping and can be awakened by Wakeup().
   T_BLOCKED - task is blocked by a sync primitive.
+  T_ZOMBIE - task has been deleted and waits for the reaper to free it.
 */
-enum task_state { T_UNUSED, T_READY, T_RUNNING, T_WAITING, T_BLOCKED };
+enum task_state {
+  T_UNUSED,
+  T_READY,
+  T_RUNNING,
+  T_WAITING,
+  T_BLOCKED,
+  T_ZOMBIE
+};
 
 enum task_privilege { T_USER, T_KERNEL };
 
@@ -43,6 +51,7 @@ typedef struct task {
   mutex_t task_mutex;    // Mutex to access task data
   uint32_t wakeup_time;  // Time when the task should wake up, in milliseconds
   list_t wait_node;
+  event_t *wait_event;  // Event whose wait queue contains wait_node, or NULL
   event_wait_bits_t wait_mask;
   event_flag_bits_t wait_flags;
   uint32_t tid;
@@ -58,8 +67,18 @@ typedef struct task {
 uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
                      enum task_privilege privilege);
 
-// Deletes the task and returns its TID, or 0 if it cannot be deleted.
-uint32_t Task_Delete(task_t *task);
+// Fault-only deletion. Marks the task as a zombie and queues it for the reaper,
+// because a faulting task cannot safely release its own stack and resources.
+// Returns the task TID, or 0 if the task cannot be deleted.
+uint32_t Task_Fault_Delete(task_t *task);
+
+// Ordinary task release. Marks the slot T_UNUSED, decrements task_count and
+// frees non-current slots immediately. The current task's slot is freed by the
+// scheduler after the context switch.
+void Task_Free(task_t *task);
+
+// Release scheduler mutexes left behind by a dead task. Called by the reaper.
+void Task_Release_Scheduler_Locks(task_t *task);
 
 void Kernel_Print_Tasks(void);
 

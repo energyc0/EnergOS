@@ -60,6 +60,9 @@ size_t Write_Fd(int fd, const void* buf, size_t len);
 // Returns 0 on success, -1 on failure (invalid descriptor).
 eos_err_code_t Free_Fd(int fd);
 
+// Close and release all non-global descriptors owned by the given task.
+void Fd_Release_Task(uint32_t tid);
+
 // Get assigned context of the given file descriptor.
 // Return NULL on invalid file descriptor.
 void* Get_Context_Fd(int fd);

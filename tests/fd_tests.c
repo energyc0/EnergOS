@@ -47,6 +47,11 @@ size_t FS_Write(struct fs_file *file, const void *buf, size_t len) {
   return file_write_result;
 }
 
+eos_err_code_t FS_Close(struct fs_file *file) {
+  (void)file;
+  return EOS_ERR_OK;
+}
+
 size_t Uart_Queue_Write_Buffer(const void *buf, size_t len) {
   last_buffer = (void *)buf;
   last_length = len;

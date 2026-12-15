@@ -24,6 +24,11 @@ uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data, size_t length);
 // return -1 on busy UART channel
 uint32_t pUART_Send_String(uart_channel_t channel, const uint8_t *str);
 
+// Fault/panic output. It bypasses sem_tx (which may be held by the crashed
+// task) and clears the HAL state left by an interrupted transfer.
+uint32_t pUART_Send_Emergency(uart_channel_t channel, const uint8_t *data,
+                              size_t length);
+
 // Release the TX lock left behind by an interrupted HAL_UART_Transmit().
 // Intended for fault handlers: without it the handler cannot print anything
 // because the UART still looks busy.
@@ -53,5 +58,8 @@ uint32_t pUART_Send_Int(uart_channel_t channel, int32_t value);
 // it back. Take it after a successful call to wait.
 uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
                         semaphore_binary_t *sem);
+
+// Abort an in-flight TX owned by the dead task and release its resources.
+void pUART_Task_Cleanup(uart_channel_t channel, uint32_t tid);
 
 #endif

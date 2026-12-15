@@ -57,6 +57,7 @@ static void Event_Enqueue(event_impl_t* event, task_t* task,
                           event_flag_bits_t wait_flags) {
   task->wait_node.value = task;
   task->wait_node.next = 0;
+  task->wait_event = (event_t*)event;
   task->wait_mask = wait_mask;
   task->wait_flags = wait_flags;
 
@@ -67,6 +68,35 @@ static void Event_Enqueue(event_impl_t* event, task_t* task,
   }
   event->wait_tail = &task->wait_node;
   task->state = T_BLOCKED;
+}
+
+// Detaches a task from its event wait queue. Used when a blocked task is
+// deleted, so the reaper cannot free a slot still referenced by an event.
+void Event_Remove_Task(task_t* task) {
+  if (task == 0 || task->wait_event == 0) return;
+
+  event_impl_t* event = GET_EVENT_IMPL(task->wait_event);
+  list_t* previous = 0;
+  list_t* node = event->wait_head;
+  while (node != 0 && node != &task->wait_node) {
+    previous = node;
+    node = node->next;
+  }
+
+  if (node != 0) {
+    if (previous != 0) {
+      previous->next = node->next;
+    } else {
+      event->wait_head = node->next;
+    }
+    if (event->wait_tail == node) event->wait_tail = previous;
+  }
+
+  task->wait_node.value = 0;
+  task->wait_node.next = 0;
+  task->wait_event = 0;
+  task->wait_mask = 0;
+  task->wait_flags = EVENT_FLAG_NONE;
 }
 
 // Releases the tasks from the queue according to the flags.
@@ -97,6 +127,7 @@ static task_t* Event_Signal(event_impl_t* event, event_wait_bits_t wait_bits,
 
       task->wait_node.value = 0;
       task->wait_node.next = 0;
+      task->wait_event = 0;
       task->wait_mask = 0;
       task->wait_flags = EVENT_FLAG_NONE;
       task->state = T_READY;
@@ -207,7 +238,7 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
     Exit_Critical(state);
     return S_REENTER;
   }
-  if (impl->owner->state == T_UNUSED) {
+  if (impl->owner->state == T_UNUSED || impl->owner->state == T_ZOMBIE) {
     // The owner is gone (for example a task killed by a memory fault). Take
     // the mutex over and report S_DEADTASK so the caller can recover whatever
     // resource the dead owner left behind.
@@ -262,7 +293,7 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
     Exit_Critical(state);
     return S_REENTER;
   }
-  if (impl->owner->state == T_UNUSED) {
+  if (impl->owner->state == T_UNUSED || impl->owner->state == T_ZOMBIE) {
     // Same recovery as Kernel_Mutex_Lock: hand ownership to the caller.
     impl->owner = task;
     Exit_Critical(state);

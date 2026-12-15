@@ -22,6 +22,10 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
   return stack_top;
 }
 
+// The tests exercise the scheduler, not the reaper.
+void Reaper_Task_Init(void) {}
+void Reaper_Task_Enqueue(task_t *task) { (void)task; }
+
 int main(void) {
   int parameter = 42;
   test_current_task.state = T_RUNNING;
@@ -63,7 +67,7 @@ int main(void) {
 
   current_task = first;
   first->state = T_RUNNING;
-  Task_Delete(first);
+  Task_Free(first);
   TEST_CHECK(first->state == T_UNUSED);
   TEST_CHECK(Task_Create("before-switch", Entry, 0, T_USER) == 0);
   Scheduler_Switch();

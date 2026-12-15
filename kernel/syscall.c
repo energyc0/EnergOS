@@ -67,7 +67,7 @@ static int Is_User_Readable_Buffer(const void *buf, size_t len) {
 void Jump_First_Task(void) { pSystem_Call(SYSCALL_JUMP_FIRST_TASK); }
 
 static void Syscall_Exit(void) {
-  Task_Delete(Get_Current_Task());
+  Task_Free(Get_Current_Task());
   pPend_Task_Switch();
 }
 

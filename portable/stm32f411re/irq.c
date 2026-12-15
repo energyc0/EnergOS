@@ -10,6 +10,8 @@
 #include "stm32f4xx_hal.h"
 #include "syscall.h"
 #include "uart.h"
+#include "util/string.h"
+#include "util/util.h"
 
 #if KERNEL_CORE_COUNT != 1
 #error "The STM32F411RE port only supports single-core builds"
@@ -26,43 +28,54 @@ typedef struct {
   uint32_t psr;
 } handler_frame_t;
 
+// Fault handlers must not take sem_tx or use the UART queue: the crashed task
+// may hold them. Format numbers locally and go through the emergency writer.
+static void Fault_Write(const char *str) {
+  pUART_Send_Emergency(UART_CHANNEL_USER, (const uint8_t *)str, strlen(str));
+}
+
+static void Fault_Write_Hex(uint32_t value) {
+  char buffer[HEX_BUFFER_SIZE];
+  size_t size = itox(value, buffer, sizeof(buffer));
+  pUART_Send_Emergency(UART_CHANNEL_USER, (const uint8_t *)buffer, size);
+}
+
+static void Fault_Write_Int(int32_t value) {
+  char buffer[INT_BUFFER_SIZE];
+  size_t size = itoa(value, buffer, sizeof(buffer));
+  pUART_Send_Emergency(UART_CHANNEL_USER, (const uint8_t *)buffer, size);
+}
+
 static void Read_Registers(handler_frame_t *regs) {
-  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"PC: ");
-  pUART_Send_Hex(UART_CHANNEL_USER, regs->pc);
+  Fault_Write("PC: ");
+  Fault_Write_Hex(regs->pc);
 
-  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\nLR: ");
-  pUART_Send_Hex(UART_CHANNEL_USER, regs->lr);
+  Fault_Write("\r\nLR: ");
+  Fault_Write_Hex(regs->lr);
 
-  pUART_Send_String(
-      UART_CHANNEL_USER,
-      (uint8_t *)"\r\nCFSR: ");  // Configurable Fault Status Register
-  pUART_Send_Hex(UART_CHANNEL_USER, SCB->CFSR);
+  Fault_Write("\r\nCFSR: ");  // Configurable Fault Status Register
+  Fault_Write_Hex(SCB->CFSR);
 
-  pUART_Send_String(UART_CHANNEL_USER,
-                    (uint8_t *)"\r\nHFSR: ");  // HardFault Status Register
-  pUART_Send_Hex(UART_CHANNEL_USER, SCB->HFSR);
+  Fault_Write("\r\nHFSR: ");  // HardFault Status Register
+  Fault_Write_Hex(SCB->HFSR);
 
-  pUART_Send_String(
-      UART_CHANNEL_USER,
-      (uint8_t *)"\r\nMMFAR: ");  // MemManage Fault Address Register
-  pUART_Send_Hex(UART_CHANNEL_USER, SCB->MMFAR);
+  Fault_Write("\r\nMMFAR: ");  // MemManage Fault Address Register
+  Fault_Write_Hex(SCB->MMFAR);
 
-  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\nBFAR: ");
-  pUART_Send_Hex(UART_CHANNEL_USER, SCB->BFAR);  // BusFault Address Register
-  pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\n");
+  Fault_Write("\r\nBFAR: ");
+  Fault_Write_Hex(SCB->BFAR);  // BusFault Address Register
+  Fault_Write("\r\n");
 }
 
 static void Delete_Task_Elegantly(const char *msg, task_t *t) {
-  if (msg) pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)msg);
+  if (msg) Fault_Write(msg);
   if (t) {
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (const uint8_t *)"Delete task with TID = ");
-    pUART_Send_Int(UART_CHANNEL_USER, t->tid);
-    pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"\n\r");
-    Task_Delete(t);
+    Fault_Write("Delete task with TID = ");
+    Fault_Write_Int(t->tid);
+    Fault_Write("\n\r");
+    Task_Fault_Delete(t);
   } else {
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (const uint8_t *)"NULL current task\n\r");
+    Fault_Write("NULL current task\n\r");
   }
 }
 
@@ -233,28 +246,19 @@ void MemFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {
   uint32_t g_fault_address = SCB->MMFAR;  // MemManage Fault Address Register
 
   if (g_fault_status & (1 << 7)) {
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (uint8_t *)"Task violated memory at address: ");
-    pUART_Send_Hex(UART_CHANNEL_USER, g_fault_address);
-    pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"\r\n");
+    Fault_Write("Task violated memory at address: ");
+    Fault_Write_Hex(g_fault_address);
+    Fault_Write("\r\n");
   } else {
-    pUART_Send_String(
-        UART_CHANNEL_USER,
-        (uint8_t *)"Memory violation, but MMFAR is not valid!\r\n");
+    Fault_Write("Memory violation, but MMFAR is not valid!\r\n");
   }
 
-  if (g_fault_status & (1 << 0))
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (uint8_t *)"Instruction access violation\r\n");
-  if (g_fault_status & (1 << 1))
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (uint8_t *)"Data access violation\r\n");
+  if (g_fault_status & (1 << 0)) Fault_Write("Instruction access violation\r\n");
+  if (g_fault_status & (1 << 1)) Fault_Write("Data access violation\r\n");
   if (g_fault_status & (1 << 3))
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (uint8_t *)"Access violation on an EXC_RETURN\r\n");
+    Fault_Write("Access violation on an EXC_RETURN\r\n");
   if (g_fault_status & (1 << 4))
-    pUART_Send_String(UART_CHANNEL_USER,
-                      (uint8_t *)"Stacking error, stack overflow!\r\n");
+    Fault_Write("Stacking error, stack overflow!\r\n");
 #endif
   Delete_Task_Elegantly(msg, task);
   Fault_Switch(regs, exc_return);

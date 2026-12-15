@@ -49,6 +49,12 @@ uint32_t pUART_Send_String(uart_channel_t channel, const uint8_t *str) {
   return Semihosting_Call(0x04, str) == 0 ? (uint32_t)length : 0;
 }
 
+uint32_t pUART_Send_Emergency(uart_channel_t channel, const uint8_t *data,
+                              size_t length) {
+  // Semihosting needs no locks, so the emergency path is the normal one here.
+  return pUART_Send(channel, data, length);
+}
+
 uint32_t pUART_Send_Byte(uart_channel_t channel, uint8_t byte) {
   (void)channel;
   Semihosting_Call(0x03, &byte);

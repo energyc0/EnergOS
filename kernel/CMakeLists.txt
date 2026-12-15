@@ -1,6 +1,7 @@
 add_executable(${FIRMWARE_NAME}.elf ${FIRMWARE_NAME}.c 
 syscall.c
 task.c
+reaper.c
 uart_queue.c
 file_rx_tx.c
 sync.c

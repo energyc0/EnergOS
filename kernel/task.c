@@ -5,6 +5,7 @@
 
 #include "kassert.h"
 #include "kernel/fd.h"
+#include "kernel/reaper.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
 #include "portable/kernel_config.h"
@@ -39,8 +40,8 @@ static int tasks_slab_initialized;
 // Guard slot followed by the usable stack.
 #define TASK_STACK_SLOT_SIZE (TASK_GUARD_WORDS + TASK_STACK_SIZE)
 
-static uint32_t kernel_tasks_stack[NTASKS][TASK_STACK_SLOT_SIZE]
-    TASK_STACK_ALIGNMENT;
+static uint32_t kernel_tasks_stack[NTASKS]
+                                  [TASK_STACK_SLOT_SIZE] TASK_STACK_ALIGNMENT;
 static __attribute__((section(".user_bss"))) uint32_t
     user_tasks_stack[NTASKS][TASK_STACK_SLOT_SIZE] TASK_STACK_ALIGNMENT;
 
@@ -100,6 +101,9 @@ void Kernel_Print_Tasks(void) {
         case T_BLOCKED:
           pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"BLOCKED");
           break;
+        case T_ZOMBIE:
+          pUART_Send_String(UART_CHANNEL_USER, (const uint8_t *)"ZOMBIE");
+          break;
         default:
           Panic("Undefined task state");
       }
@@ -130,9 +134,8 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
                       uint32_t *region_base) {
 #endif
   size_t task_idx = (size_t)(task - tasks);
-  uint32_t *stack_slot = (privilege == T_KERNEL)
-                             ? kernel_tasks_stack[task_idx]
-                             : user_tasks_stack[task_idx];
+  uint32_t *stack_slot = (privilege == T_KERNEL) ? kernel_tasks_stack[task_idx]
+                                                 : user_tasks_stack[task_idx];
   // The usable stack follows its dedicated guard slot, so an overflow reaches
   // the guard immediately (the stack grows downwards).
   uint32_t *task_stack = stack_slot + TASK_GUARD_WORDS;
@@ -154,6 +157,7 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
   task->privilege = privilege;
   task->wait_node.value = 0;
   task->wait_node.next = 0;
+  task->wait_event = 0;
   task->wait_mask = 0;
   task->wait_flags = EVENT_FLAG_NONE;
   task->wakeup_time = 0;
@@ -210,26 +214,58 @@ void Kernel_Task_Sleep(uint32_t ticks) {
   pPend_Task_Switch();
 }
 
-uint32_t Task_Delete(task_t *task) {
+uint32_t Task_Fault_Delete(task_t *task) {
   if (!task) return 0;
 
+  critical_state_t state = Enter_Critical();
+  if (task->state == T_UNUSED || task->state == T_ZOMBIE) {
+    Exit_Critical(state);
+    return 0;
+  }
+
   uint32_t tid = task->tid;
+  // The fault handler cannot release the task immediately: it is still running
+  // on the stack it would free. Only mark it and let the reaper finish.
+  task->state = T_ZOMBIE;
+  Reaper_Task_Enqueue(task);
+  Exit_Critical(state);
+  return tid;
+}
+
+void Task_Free(task_t *task) {
+  if (!task) return;
+
   critical_state_t state = Enter_Critical();
   if (task->state == T_UNUSED) {
     Exit_Critical(state);
-    return 0;
+    return;
   }
 
   task->state = T_UNUSED;
   task_count--;
   if (task != current_task) Slab_Free(&tasks_slab, task);
   Exit_Critical(state);
-  return tid;
+}
+
+void Task_Release_Scheduler_Locks(task_t *task) {
+  if (!task) return;
+
+  // Try_Lock transfers a dead owner's mutex to us (S_DEADTASK) and succeeds if
+  // the mutex is free. A mutex owned by a live task is left untouched.
+  sync_result_t result = Kernel_Mutex_Try_Lock(&tasks_mutex);
+  if (result == S_SUCCESS || result == S_DEADTASK)
+    Kernel_Mutex_Unlock(&tasks_mutex);
+
+  result = Kernel_Mutex_Try_Lock(&task->task_mutex);
+  if (result == S_SUCCESS || result == S_DEADTASK)
+    Kernel_Mutex_Unlock(&task->task_mutex);
 }
 
 void Scheduler_Switch(void) {
-  // PendSV cannot wait on a mutex held by the task it just preempted.
-  if (Kernel_Mutex_Try_Lock(&tasks_mutex) != S_SUCCESS) return;
+  // PendSV cannot wait on a mutex held by the task it just preempted. A dead
+  // owner is transferred to us and reported as S_DEADTASK.
+  sync_result_t lock_result = Kernel_Mutex_Try_Lock(&tasks_mutex);
+  if (lock_result != S_SUCCESS && lock_result != S_DEADTASK) return;
   if (task_count == 0) {
     Kernel_Mutex_Unlock(&tasks_mutex);
     return;
@@ -239,7 +275,7 @@ void Scheduler_Switch(void) {
   uint32_t start = current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
   for (uint32_t i = 0; i < NTASKS; i++) {
     uint32_t idx = (start + i) % NTASKS;
-    if (tasks[idx].state == T_UNUSED) continue;
+    if (tasks[idx].state == T_UNUSED || tasks[idx].state == T_ZOMBIE) continue;
 
     Kernel_Mutex_Lock(&tasks[idx].task_mutex);
     if (tasks[idx].state == T_READY) {
@@ -269,6 +305,7 @@ void Scheduler_Start(void) {
   Task_Create("Idle_Task", Idle_Task, 0, T_KERNEL);
   Task_Create("Alarm_Task", Alarm_Task, 0, T_KERNEL);
   Uart_Queue_Init();
+  Reaper_Task_Init();
   pDisable_IRQ();
   pScheduler_Init();
   current_task = &tasks[0];

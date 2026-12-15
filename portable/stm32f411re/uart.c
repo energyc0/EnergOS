@@ -47,6 +47,7 @@ struct UART_HandlerDMA {
 
   /* TX */
   DMA_HandleTypeDef dma_tx;
+  uint32_t tx_owner_tid;
   // semaphore to access UART module for writing
   semaphore_binary_t sem_tx;
   semaphore_binary_t *callee_sem_tx;
@@ -95,12 +96,6 @@ void USART1_IRQHandler(void) {
 
 void USART2_IRQHandler(void) {
   HAL_UART_IRQHandler(&channel_to_handler[UART_CHANNEL_USER].handler);
-}
-
-static UART_HandleTypeDef *Get_UART_Handle(uart_channel_t channel) {
-  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
-  if (uart_handler_dma == 0) return 0;
-  return &uart_handler_dma->handler;
 }
 
 static int UART_DMA_Init(DMA_HandleTypeDef *dma, DMA_Stream_TypeDef *stream,
@@ -264,11 +259,17 @@ void pUART_Reset_Tx(uart_channel_t channel) {
 
 uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data,
                     size_t length) {
-  UART_HandleTypeDef *handler = Get_UART_Handle(channel);
-  if (handler == 0) return 0;
+  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
+  if (uart_handler_dma == 0) return 0;
+  UART_HandleTypeDef *handler = &uart_handler_dma->handler;
   if (length == 0) return 0;
   if (data == NULL) return 0;
 
+  Kernel_Semaphore_Binary_Take(&uart_handler_dma->sem_tx);
+  task_t *owner = Get_Current_Task();
+  if (owner != 0) uart_handler_dma->tx_owner_tid = owner->tid;
+
+  uint32_t result = 0;
   size_t sent = 0;
   while (sent < length) {
     size_t remaining = length - sent;
@@ -277,14 +278,51 @@ uint32_t pUART_Send(uart_channel_t channel, const uint8_t *data,
     HAL_StatusTypeDef status = HAL_UART_Transmit(
         handler, (uint8_t *)&data[sent], chunk_size, HAL_MAX_DELAY);
     if (status == HAL_BUSY) {
-      return sent == 0 ? UINT32_MAX : (uint32_t)sent;
+      result = sent == 0 ? UINT32_MAX : (uint32_t)sent;
+      break;
     }
     if (status != HAL_OK) {
-      return (uint32_t)sent;
+      result = (uint32_t)sent;
+      break;
     }
     sent += chunk_size;
+    result = (uint32_t)sent;
   }
-  return (uint32_t)sent;
+
+  if (owner != 0 && uart_handler_dma->tx_owner_tid == owner->tid)
+    uart_handler_dma->tx_owner_tid = 0;
+  Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
+  return result;
+}
+
+// Fault/panic output. It never takes sem_tx: it may be held by the task that
+// crashed. The HAL state left by an interrupted transfer is cleared so the
+// message can still be printed.
+uint32_t pUART_Send_Emergency(uart_channel_t channel, const uint8_t *data,
+                              size_t length) {
+  struct UART_HandlerDMA *uart_handler_dma = Get_UART_Handler_DMA(channel);
+  if (uart_handler_dma == 0) return 0;
+  if (length == 0) return 0;
+  if (data == NULL) return 0;
+
+  pUART_Reset_Tx(channel);
+
+  uint32_t result = 0;
+  size_t sent = 0;
+  while (sent < length) {
+    size_t remaining = length - sent;
+    uint16_t chunk_size =
+        remaining > UINT16_MAX ? UINT16_MAX : (uint16_t)remaining;
+    if (HAL_UART_Transmit(&uart_handler_dma->handler, (uint8_t *)&data[sent],
+                          chunk_size, HAL_MAX_DELAY) != HAL_OK) {
+      result = (uint32_t)sent;
+      break;
+    }
+    sent += chunk_size;
+    result = (uint32_t)sent;
+  }
+
+  return result;
 }
 
 uint32_t pUART_Send_Byte(uart_channel_t channel, uint8_t byte) {
@@ -343,8 +381,8 @@ uint32_t pUART_Receive(uart_channel_t channel, uint8_t *buf, size_t size) {
 
 uint32_t pUART_Send_Hex(uart_channel_t channel, uint32_t value) {
   char buffer[HEX_BUFFER_SIZE];
-  itox(value, buffer, sizeof(buffer));
-  return pUART_Send_String(channel, (const uint8_t *)buffer);
+  size_t size = itox(value, buffer, sizeof(buffer));
+  return pUART_Send(channel, (const uint8_t *)buffer, size);
 }
 
 uint32_t pUART_Send_Int(uart_channel_t channel, int32_t value) {
@@ -360,6 +398,8 @@ uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
   if (uart_handler_dma == 0) return 0;
 
   Kernel_Semaphore_Binary_Take(&uart_handler_dma->sem_tx);
+  task_t *owner = Get_Current_Task();
+  if (owner != 0) uart_handler_dma->tx_owner_tid = owner->tid;
   Kernel_Semaphore_Binary_Take(sem);
   uart_handler_dma->tx_buf = buf;
   uart_handler_dma->tx_buf_size = size;
@@ -369,6 +409,7 @@ uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
     uart_handler_dma->callee_sem_tx = 0;
     uart_handler_dma->tx_buf = 0;
     uart_handler_dma->tx_buf_size = 0;
+    uart_handler_dma->tx_owner_tid = 0;
     Kernel_Semaphore_Binary_Give(sem);
     Kernel_Semaphore_Binary_Give(&uart_handler_dma->sem_tx);
     return 0;
@@ -389,6 +430,7 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
   uart_handler_dma->callee_sem_tx = 0;
   uart_handler_dma->tx_buf = 0;
   uart_handler_dma->tx_buf_size = 0;
+  uart_handler_dma->tx_owner_tid = 0;
 }
 
 static void UART_Recover_Rx(struct UART_HandlerDMA *uart_handler_dma) {
@@ -422,6 +464,7 @@ static void UART_Recover_Tx(struct UART_HandlerDMA *uart_handler_dma) {
   uart_handler_dma->callee_sem_tx = 0;
   uart_handler_dma->tx_buf = 0;
   uart_handler_dma->tx_buf_size = 0;
+  uart_handler_dma->tx_owner_tid = 0;
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
@@ -476,4 +519,15 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size) {
   kassert(uart_handler_dma != 0);
   UART_Store_Rx_DMA_Data(uart_handler_dma, size,
                          HAL_UARTEx_GetRxEventType(huart));
+}
+
+void pUART_Task_Cleanup(uart_channel_t ch, uint32_t tid) {
+  struct UART_HandlerDMA *h = &channel_to_handler[ch];
+  if (h->tx_owner_tid != tid) return;
+
+  HAL_UART_AbortTransmit(&h->handler);
+
+  h->tx_owner_tid = 0;
+
+  Kernel_Semaphore_Binary_Give(&h->sem_tx);
 }

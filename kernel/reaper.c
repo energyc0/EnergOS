@@ -8,6 +8,9 @@
 #include "sync.h"
 #include "task.h"
 
+// Internal helper implemented in sync.c; not part of the public sync API.
+void Event_Remove_Task(task_t* task);
+
 #define REAPER_EVENT_BIT (1u << 0)
 #define REAPER_QUEUE_SIZE NTASKS
 
@@ -17,9 +20,8 @@ static uint32_t reaper_head;
 static uint32_t reaper_tail;
 static uint32_t reaper_count;
 
-// Enqueue calls are serialized by the caller (Task_Delete runs in a critical
-// section). Pop is called only by the single reaper task, so the circular
-// SPSC queue needs no internal lock.
+// Enqueue calls must be serialized by the caller. Pop is called only by the
+// single reaper task, so the circular SPSC queue needs no internal lock.
 static void Reaper_Queue_Push(task_t* task) {
   kassert(reaper_count < REAPER_QUEUE_SIZE);
   reaper_queue[reaper_tail] = task;
@@ -39,6 +41,13 @@ static task_t* Reaper_Queue_Pop(void) {
 
 static void Reap_Task(task_t* task) {
   if (task == 0 || task == Get_Current_Task()) return;
+
+  // The task may have faulted while holding the scheduler mutexes.
+  Task_Release_Scheduler_Locks(task);
+
+  // A faulted task may be linked in an event wait queue. Detach it before its
+  // slot is released.
+  Event_Remove_Task(task);
 
   uint32_t tid = task->tid;
   Fd_Release_Task(tid);

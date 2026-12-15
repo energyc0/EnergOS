@@ -1,6 +1,5 @@
 #include "uart_queue.h"
 
-#include <stdatomic.h>
 #include <stdint.h>
 
 #include "kassert.h"
@@ -10,37 +9,25 @@
 #include "task.h"
 #include "user/sync.h"
 #include "user/syscall.h"
+#include "util/ring_buffer.h"
 
 #define UART_QUEUE_SIZE 256u
 
-__attribute__((section(".user_data"))) static uint8_t tx_queue[UART_QUEUE_SIZE];
-__attribute__((section(".user_data"))) static _Atomic uint32_t tx_head;
-__attribute__((section(".user_data"))) static _Atomic uint32_t tx_tail;
+__attribute__((
+    section(".user_data"))) static uint8_t tx_ring_storage[UART_QUEUE_SIZE];
+__attribute__((section(".user_data"))) static ring_buffer_t tx_ring;
 __attribute__((section(".user_data"))) static mutex_t tx_producer_mutex =
     MUTEX_INIT();
 __attribute__((section(".user_data"))) static mutex_t tx_hardware_mutex =
     MUTEX_INIT();
 
-__attribute__((section(".user_text"))) static uint32_t Queue_Next(
-    uint32_t index) {
-  return (index + 1u) % UART_QUEUE_SIZE;
-}
-
-__attribute__((section(".user_text"))) static uint32_t Queue_Used(void) {
-  uint32_t head = atomic_load_explicit(&tx_head, memory_order_acquire);
-  uint32_t tail = atomic_load_explicit(&tx_tail, memory_order_relaxed);
-  return (tail + UART_QUEUE_SIZE - head) % UART_QUEUE_SIZE;
+__attribute__((section(".user_text"))) static size_t Queue_Free(void) {
+  return Ring_Buffer_Capacity(&tx_ring) - Ring_Buffer_Size(&tx_ring);
 }
 
 __attribute__((section(".user_text"))) static int Queue_Try_Write_Byte(
     uint8_t byte) {
-  uint32_t tail = atomic_load_explicit(&tx_tail, memory_order_relaxed);
-  uint32_t next_tail = Queue_Next(tail);
-  if (next_tail == atomic_load_explicit(&tx_head, memory_order_acquire))
-    return 0;
-  tx_queue[tail] = byte;
-  atomic_store_explicit(&tx_tail, next_tail, memory_order_release);
-  return 1;
+  return Ring_Buffer_Write(&tx_ring, &byte, 1) == 1;
 }
 
 // Blocking variant for user-mode callers only. It must never run in handler
@@ -48,18 +35,6 @@ __attribute__((section(".user_text"))) static int Queue_Try_Write_Byte(
 __attribute__((section(".user_text"))) static void Queue_Write_Byte(
     uint8_t byte) {
   while (!Queue_Try_Write_Byte(byte)) Yield();
-}
-
-static int Queue_Peek_Byte(uint8_t* byte) {
-  uint32_t head = atomic_load_explicit(&tx_head, memory_order_relaxed);
-  if (head == atomic_load_explicit(&tx_tail, memory_order_acquire)) return 0;
-  *byte = tx_queue[head];
-  return 1;
-}
-
-static void Queue_Consume_Byte(void) {
-  uint32_t head = atomic_load_explicit(&tx_head, memory_order_relaxed);
-  atomic_store_explicit(&tx_head, Queue_Next(head), memory_order_release);
 }
 
 __attribute__((section(".user_text"))) static uint32_t Queue_Character(char c) {
@@ -75,7 +50,7 @@ __attribute__((section(".user_text"))) static int Queue_Try_Character(char c) {
   if (c == '\r') return 1;
 
   uint32_t required = c == '\n' ? 2u : 1u;
-  if (required > UART_QUEUE_SIZE - 1u - Queue_Used()) return 0;
+  if (required > Queue_Free()) return 0;
 
   if (c == '\n') Queue_Write_Byte('\r');
   Queue_Write_Byte((uint8_t)c);
@@ -86,18 +61,23 @@ __attribute__((section(".user_text"))) static int Queue_Try_Character(char c) {
 static void Uart_Queue_Task(void* param) {
   (void)param;
 
+  uint8_t byte;
+  int pending = 0;
+
   while (1) {
-    uint8_t byte;
-    if (!Queue_Peek_Byte(&byte)) {
-      pPend_Task_Switch();
-      continue;
+    if (!pending) {
+      if (Ring_Buffer_Read(&tx_ring, &byte, 1) != 1) {
+        pPend_Task_Switch();
+        continue;
+      }
+      pending = 1;
     }
 
     Kernel_Mutex_Lock(&tx_hardware_mutex);
     uint32_t sent = pUART_Send_Byte(UART_CHANNEL_USER, byte);
     Kernel_Mutex_Unlock(&tx_hardware_mutex);
     if (sent == 1) {
-      Queue_Consume_Byte();
+      pending = 0;
     } else {
       pPend_Task_Switch();
     }
@@ -105,6 +85,8 @@ static void Uart_Queue_Task(void* param) {
 }
 
 void Uart_Queue_Init(void) {
+  kassert(Ring_Buffer_Init(&tx_ring, tx_ring_storage,
+                           sizeof(tx_ring_storage)) == EOS_ERR_OK);
   kassert(Task_Create("UART_Queue", Uart_Queue_Task, 0, T_KERNEL) != 0);
 }
 
@@ -134,6 +116,14 @@ size_t Uart_Write_Direct(const void* data, size_t len) {
   uint32_t written = pUART_Send(UART_CHANNEL_USER, data, len);
   Kernel_Mutex_Unlock(&tx_hardware_mutex);
   return written == UINT32_MAX ? 0 : written;
+}
+
+// Emergency output for fault handlers. It bypasses both the queue and the
+// semaphore, because their owners may be the task that just crashed.
+size_t Uart_Queue_Emergency_Write(const void* data, size_t len) {
+  if ((data == 0 && len != 0) || len == 0) return 0;
+
+  return pUART_Send_Emergency(UART_CHANNEL_USER, data, len);
 }
 
 __attribute__((section(".user_text"))) size_t

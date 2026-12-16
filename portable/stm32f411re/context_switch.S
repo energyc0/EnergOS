@@ -47,14 +47,11 @@ pStart_First_Task:
     ldr r0, [r0]
     ldr r0, [r0]
     msr msp, r0
-    cpsie i
-    cpsie f
-    dsb
+
     isb
 
     movs r0, #SYSCALL_JUMP_TASK @ Set the SVC number for Jump_Task
     svc #0 @ Call SVC handler to switch task
-    nop
 
 .thumb_func
 .global pJump_Task
@@ -65,11 +62,16 @@ pJump_Task:
 
     ldmia r0!, {r4-r11,lr}
     msr psp, r0
-    isb
 
-    @ enable interrupts (basepri = 0)
+    @ clear mask (basepri = 0, primask = 0)
     mov r0, #0
     msr basepri, r0
+    @ enable interrupts 
+    cpsie i
+    @ clear faultmask, so not only NMI intrrupts
+    cpsie f
+
+    isb
 
     bx lr
     

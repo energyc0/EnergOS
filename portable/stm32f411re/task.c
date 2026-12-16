@@ -53,6 +53,8 @@ void pSet_Current_Task_Context(void) {
   uint32_t region_base;
   uint32_t region_rasr;
 
+  if (task->privilege == T_USER) control |= 1u;  // drop privileges
+
   // Configure the task executable region before dropping privileges.
   if (task->region_base != 0) {
     // A task-specific region (for example, a loaded executable).
@@ -67,8 +69,6 @@ void pSet_Current_Task_Context(void) {
     region_rasr = MPU_KERNEL_TEXT_RASR;
     Mpu_Set_Region(MPU_REGION_TASK1, 0u, 0u);
   } else {
-    // unprivileged mode
-    control |= 1;
     // No dedicated region: map the whole user text area. It is split into
     // two power-of-two regions because FLASH_USER is 384 KiB.
     region_base = (uint32_t)&__user_text_start;

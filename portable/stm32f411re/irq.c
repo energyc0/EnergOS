@@ -28,6 +28,15 @@ typedef struct {
   uint32_t psr;
 } handler_frame_t;
 
+// Switches to the stack that is needed and pushes lr register to the stack.
+#define Fault_Handler_Prologue() \
+  __asm volatile(                \
+      "tst lr, #4      \n"       \
+      "ite eq          \n"       \
+      "mrseq r0, msp   \n"       \
+      "mrsne r0, psp   \n"       \
+      "mov r1, lr      \n")
+
 // Fault handlers must not take sem_tx or use the UART queue: the crashed task
 // may hold them. Format numbers locally and go through the emergency writer.
 static void Fault_Write(const char *str) {
@@ -122,13 +131,8 @@ void SysTick_Handler(void) {
 
 void HardFault_Handler(void) __attribute__((naked));
 void HardFault_Handler(void) {
-  __asm volatile(
-      "tst lr, #4      \n"
-      "ite eq          \n"
-      "mrseq r0, msp   \n"
-      "mrsne r0, psp   \n"
-      "mov r1, lr      \n"
-      "b HardFault_Handler_C \n");
+  Fault_Handler_Prologue();
+  __asm volatile("b HardFault_Handler_C \n");
 }
 
 void MemFault_Handler_C(handler_frame_t *regs, uint32_t exc_return);
@@ -161,18 +165,21 @@ static void Fault_Switch(handler_frame_t *regs, uint32_t exc_return) {
   Clear_Fault_Status();
   Scheduler_Switch();
   pSet_Current_Task_Context();
+  // if MSP is set (nested exception)
+  // all tasks use PSP
   if ((exc_return & 0x4u) == 0u) {
     regs->pc = ((uint32_t)pJump_Task) | 1u;
     return;
   }
-  pEnable_IRQ();
-
+  // else PSP is set
+#ifdef DEBUG
   Fault_Write("PRIMASK=");
   Fault_Write_Int((int32_t)__get_PRIMASK());
   Fault_Write("\r\n");
   Fault_Write("FAULTMASK=");
   Fault_Write_Int((int32_t)__get_FAULTMASK());
   Fault_Write("\r\n");
+#endif
   pJump_Task();
 }
 
@@ -242,13 +249,8 @@ uint32_t pSystem_Call_Arg4(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
 
 __attribute__((naked)) void MemFault_Handler(void);
 void MemFault_Handler(void) {
-  __asm volatile(
-      "tst lr, #4      \n"
-      "ite eq          \n"
-      "mrseq r0, msp   \n"
-      "mrsne r0, psp   \n"
-      "mov r1, lr      \n"
-      "b MemFault_Handler_C \n");
+  Fault_Handler_Prologue();
+  __asm volatile("b MemFault_Handler_C \n");
 }
 
 void MemFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {

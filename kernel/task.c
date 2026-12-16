@@ -301,11 +301,8 @@ void Scheduler_Switch(void) {
 }
 
 void Scheduler_Start(void) {
-  Init_Fd_Table();
   Task_Create("Idle_Task", Idle_Task, 0, T_KERNEL);
   Task_Create("Alarm_Task", Alarm_Task, 0, T_KERNEL);
-  Uart_Queue_Init();
-  Reaper_Task_Init();
   pDisable_IRQ();
   pScheduler_Init();
   current_task = &tasks[0];

@@ -230,9 +230,9 @@ static void Owner_Task(void *param) {
 }
 
 static void Start_First_Task(test_svc_frame_t *frame) {
-  TEST_CHECK(frame->r0 == SYSCALL_JUMP_FIRST_TASK);
+  TEST_CHECK(frame->r0 == SYSCALL_JUMP_TASK);
   pSet_Current_Task_Context();
-  pJump_First_Task();
+  pJump_Task();
 }
 
 int main(void) {
@@ -261,7 +261,7 @@ int main(void) {
   current_task->state = T_RUNNING;
 
   Test_Port_Set_SVC_Handler(Start_First_Task);
-  pSystem_Call(SYSCALL_JUMP_FIRST_TASK);
+  pSystem_Call(SYSCALL_JUMP_TASK);
   TEST_CHECK(0);
   TEST_EXIT(4);
 }

@@ -20,15 +20,6 @@ static uint32_t reaper_head;
 static uint32_t reaper_tail;
 static uint32_t reaper_count;
 
-// Enqueue calls must be serialized by the caller. Pop is called only by the
-// single reaper task, so the circular SPSC queue needs no internal lock.
-static void Reaper_Queue_Push(task_t* task) {
-  kassert(reaper_count < REAPER_QUEUE_SIZE);
-  reaper_queue[reaper_tail] = task;
-  reaper_tail = (reaper_tail + 1u) % REAPER_QUEUE_SIZE;
-  reaper_count++;
-}
-
 static task_t* Reaper_Queue_Pop(void) {
   if (reaper_count == 0) return 0;
 
@@ -55,6 +46,18 @@ static void Reap_Task(task_t* task) {
     pUART_Task_Cleanup((uart_channel_t)channel, tid);
 
   Task_Free(task);
+}
+
+// Enqueue calls must be serialized by the caller. Pop is called only by the
+// single reaper task, so the circular SPSC queue needs no internal lock.
+static void Reaper_Queue_Push(task_t* task) {
+  if (reaper_count < REAPER_QUEUE_SIZE) {
+    reaper_queue[reaper_tail] = task;
+    reaper_tail = (reaper_tail + 1u) % REAPER_QUEUE_SIZE;
+    reaper_count++;
+  } else {
+    Reap_Task(task);
+  }
 }
 
 static void Reaper_Task(void* param) {

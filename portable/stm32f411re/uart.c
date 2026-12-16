@@ -522,11 +522,15 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size) {
 }
 
 void pUART_Task_Cleanup(uart_channel_t ch, uint32_t tid) {
-  struct UART_HandlerDMA *h = &channel_to_handler[ch];
-  if (h->tx_owner_tid != tid) return;
+  struct UART_HandlerDMA *h = Get_UART_Handler_DMA(ch);
+  if (h == 0) return;
+  if (h->tx_owner_tid != tid && h->tx_owner_tid != 0) return;
 
   HAL_UART_AbortTransmit(&h->handler);
 
+  h->callee_sem_tx = 0;
+  h->tx_buf = 0;
+  h->tx_buf_size = 0;
   h->tx_owner_tid = 0;
 
   Kernel_Semaphore_Binary_Give(&h->sem_tx);

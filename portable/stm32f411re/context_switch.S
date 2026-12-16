@@ -52,13 +52,13 @@ pStart_First_Task:
     dsb
     isb
 
-    movs r0, #SYSCALL_JUMP_FIRST_TASK @ Set the SVC number for Jump_First_Task
+    movs r0, #SYSCALL_JUMP_TASK @ Set the SVC number for Jump_Task
     svc #0 @ Call SVC handler to switch task
     nop
 
 .thumb_func
-.global pJump_First_Task
-pJump_First_Task:
+.global pJump_Task
+pJump_Task:
     ldr r3, =current_task
     ldr r1, [r3]
     ldr r0, [r1]

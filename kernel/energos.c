@@ -6,11 +6,11 @@
 #include "kassert.h"
 #include "task.h"
 #include "uart.h"
-#include "user/bad_task.h"
-#include "user/file_opener.h"
+#include "fd.h"
 #include "string.h"
-#include "user/syscall.h"
-
+#include "uart_queue.h"
+#include "reaper.h"
+#include "user/shell.h"
 /*
 static const char task_message_1[] __attribute__((section(".user_rodata"))) =
     "p1\n";
@@ -90,12 +90,15 @@ void main() {
   // Task_Create("p1", Printer, (void *)&arg1, T_USER);
   // Task_Create("p2", Printer, (void *)&arg2, T_USER);
   //   Task_Create("bad_task", Bad_Task, 0, T_USER);
-  //   Task_Create("Shell", Shell_Start, 0, T_USER);
+  // Task_Create("Shell", Shell_Start, 0, T_USER);
   kassert(FS_Init() == 0);
   File_RX_TX_Init();
   //  Task_Create("File_Opener", File_Opener, 0, T_USER);
   kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL));
   // kassert(Task_Create("Bad_Stack_Task", Bad_Stack_Task, 0, T_USER));
   kassert(Task_Create("Task_Rec", Task_Rec, (void *)(0), T_KERNEL));
+  Init_Fd_Table();
+  Uart_Queue_Init();
+  Reaper_Task_Init();
   Scheduler_Start();
 }

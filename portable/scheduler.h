@@ -17,7 +17,8 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
 #endif
 void pScheduler_Init(void);
 void pStart_First_Task(void);
-void pJump_First_Task(void);
+// Jumps to the current task. It is used at the beginning and at fault handlers.
+void pJump_Task(void);
 
 // High-priority task switch, used by the kernel to switch tasks
 void pPend_Task_Switch(void);

@@ -25,7 +25,7 @@ void pEnable_IRQ(void) {}
 
 void pScheduler_Init(void) {}
 void pStart_First_Task(void) {}
-void pJump_First_Task(void) {}
+void pJump_Task(void) {}
 void pSet_Current_Task_Context(void) {}
 void pPend_Task_Switch(void) {}
 

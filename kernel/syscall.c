@@ -63,8 +63,8 @@ static int Is_User_Readable_Buffer(const void *buf, size_t len) {
          Is_User_Range(buf, len, user_text_start, user_text_end);
 }
 
-// Syscall for pJump_First_Task()
-void Jump_First_Task(void) { pSystem_Call(SYSCALL_JUMP_FIRST_TASK); }
+// Syscall for pJump_Task()
+void Jump_Task(void) { pSystem_Call(SYSCALL_JUMP_TASK); }
 
 static void Syscall_Exit(void) {
   Task_Free(Get_Current_Task());
@@ -277,9 +277,9 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
                      uint32_t arg2, uint32_t arg3, uint32_t *ret) {
   (void)arg3;
   switch (sysnum) {
-    case SYSCALL_JUMP_FIRST_TASK:
+    case SYSCALL_JUMP_TASK:
       pSet_Current_Task_Context();
-      pJump_First_Task();
+      pJump_Task();
       break;
     case SYSCALL_YIELD:
       pPend_Task_Switch();

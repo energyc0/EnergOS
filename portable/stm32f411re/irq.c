@@ -65,6 +65,14 @@ static void Read_Registers(handler_frame_t *regs) {
   Fault_Write("\r\nBFAR: ");
   Fault_Write_Hex(SCB->BFAR);  // BusFault Address Register
   Fault_Write("\r\n");
+
+  Fault_Write("PRIMASK=");
+  Fault_Write_Int((int32_t)__get_PRIMASK());
+  Fault_Write("\r\n");
+
+  Fault_Write("FAULTMASK=");
+  Fault_Write_Int((int32_t)__get_FAULTMASK());
+  Fault_Write("\r\n");
 }
 
 static void Delete_Task_Elegantly(const char *msg, task_t *t) {
@@ -144,7 +152,7 @@ static void Clear_Fault_Status(void) {
 // If the fault happened while an exception frame was being stacked, EXC_RETURN
 // has bit 2 clear and a configurable-priority exception (usually SVCall) is
 // still active. Jumping to thread mode directly would raise INVPC. Instead we
-// rewrite the stacked return address to pJump_First_Task and return normally
+// rewrite the stacked return address to pJump_Task and return normally
 // from the fault; that trampoline then performs a valid exception return from
 // the active exception to the next task.
 static void Fault_Switch(handler_frame_t *regs, uint32_t exc_return) {
@@ -154,11 +162,18 @@ static void Fault_Switch(handler_frame_t *regs, uint32_t exc_return) {
   Scheduler_Switch();
   pSet_Current_Task_Context();
   if ((exc_return & 0x4u) == 0u) {
-    regs->pc = ((uint32_t)pJump_First_Task) | 1u;
+    regs->pc = ((uint32_t)pJump_Task) | 1u;
     return;
   }
+  pEnable_IRQ();
 
-  pJump_First_Task();
+  Fault_Write("PRIMASK=");
+  Fault_Write_Int((int32_t)__get_PRIMASK());
+  Fault_Write("\r\n");
+  Fault_Write("FAULTMASK=");
+  Fault_Write_Int((int32_t)__get_FAULTMASK());
+  Fault_Write("\r\n");
+  pJump_Task();
 }
 
 void HardFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {
@@ -253,7 +268,8 @@ void MemFault_Handler_C(handler_frame_t *regs, uint32_t exc_return) {
     Fault_Write("Memory violation, but MMFAR is not valid!\r\n");
   }
 
-  if (g_fault_status & (1 << 0)) Fault_Write("Instruction access violation\r\n");
+  if (g_fault_status & (1 << 0))
+    Fault_Write("Instruction access violation\r\n");
   if (g_fault_status & (1 << 1)) Fault_Write("Data access violation\r\n");
   if (g_fault_status & (1 << 3))
     Fault_Write("Access violation on an EXC_RETURN\r\n");

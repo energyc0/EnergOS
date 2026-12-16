@@ -71,13 +71,13 @@ static void Syscall_Exit(void) {
   pPend_Task_Switch();
 }
 
-static uint32_t Syscall_Create(const char *name, void (*entry)(void *param),
-                               void *param) {
+static tid_t Syscall_Create(const char *name, void (*entry)(void *param),
+                            void *param) {
   // Validates arguments and copies name to buffer
   return Task_Create(name, entry, param, T_USER);
 }
 
-static uint32_t Syscall_Wakeup(uint32_t tid) {
+static uint32_t Syscall_Wakeup(tid_t tid) {
   if (tid == 0) return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   Kernel_Mutex_Lock(&tasks_mutex);
   task_t *task = Get_Task(tid);
@@ -94,7 +94,7 @@ static uint32_t Syscall_Wakeup(uint32_t tid) {
 
 static void Syscall_Sleep(uint32_t ticks) { Kernel_Task_Sleep(ticks); }
 
-static uint32_t Syscall_Wait(uint32_t tid) {
+static uint32_t Syscall_Wait(tid_t tid) {
   if (tid == 0) return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
 
   Kernel_Mutex_Lock(&tasks_mutex);
@@ -121,9 +121,9 @@ static uint32_t Syscall_Read(int fd, void *buf, size_t len) {
   return Read_Fd(fd, buf, len);
 }
 
-static uint32_t Syscall_Get_Tid() {
+static tid_t Syscall_Get_Tid() {
   critical_state_t state = Enter_Critical();
-  uint32_t tid = Get_Current_Task()->tid;
+  tid_t tid = Get_Current_Tid();
   Exit_Critical(state);
   return tid;
 }

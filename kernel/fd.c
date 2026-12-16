@@ -12,7 +12,7 @@
 #include "sync.h"
 
 struct fd_entry {
-  uint32_t owner_tid;
+  tid_t owner_tid;
   enum fd_type type;
   const struct fd_ops* ops;
   fd_entry_flags flags;
@@ -169,7 +169,7 @@ eos_err_code_t Free_Fd(int fd) {
   return result;
 }
 
-void Fd_Release_Task(uint32_t tid) {
+void Fd_Release_Task(tid_t tid) {
   if (tid == 0) return;
   sync_result_t lock_result = Kernel_Mutex_Lock(&fd_table_mutex);
   if (lock_result != S_SUCCESS && lock_result != S_DEADTASK) return;

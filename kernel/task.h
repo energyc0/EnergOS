@@ -54,7 +54,7 @@ typedef struct task {
   event_t *wait_event;  // Event whose wait queue contains wait_node, or NULL
   event_wait_bits_t wait_mask;
   event_flag_bits_t wait_flags;
-  uint32_t tid;
+  tid_t tid;
 } task_t;
 
 // Kernel-only constructor. Unprivileged callers should use Create(), which
@@ -64,13 +64,13 @@ typedef struct task {
 // Return 0 on error
 // param is passed unchanged; its storage must remain valid while the task uses
 // it.
-uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
-                     enum task_privilege privilege);
+tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
+                  enum task_privilege privilege);
 
 // Fault-only deletion. Marks the task as a zombie and queues it for the reaper,
 // because a faulting task cannot safely release its own stack and resources.
 // Returns the task TID, or 0 if the task cannot be deleted.
-uint32_t Task_Fault_Delete(task_t *task);
+tid_t Task_Fault_Delete(task_t *task);
 
 // Ordinary task release. Marks the slot T_UNUSED, decrements task_count and
 // frees non-current slots immediately. The current task's slot is freed by the
@@ -91,8 +91,16 @@ void Kernel_Task_Sleep(uint32_t ticks);
 void Scheduler_Start(void);
 
 // Must be used in critical block (use synchronization primitives)
-task_t *Get_Task(uint32_t tid);
+task_t *Get_Task(tid_t tid);
 
 task_t *Get_Current_Task(void);
+
+// TID of the current task, or 0 when there is no current task (early boot).
+tid_t Get_Current_Tid(void);
+
+// A task slot can be reused with a new TID, so checking the owner's state is
+// not enough. Get_Task() returns the zombie, an unused slot, or NULL when the
+// TID no longer exists, which makes the dead-owner detection survive reuse.
+int Owner_Is_Gone(tid_t tid);
 
 #endif

@@ -40,7 +40,7 @@ static void Reap_Task(task_t* task) {
   // slot is released.
   Event_Remove_Task(task);
 
-  uint32_t tid = task->tid;
+  tid_t tid = task->tid;
   Fd_Release_Task(tid);
   for (uint32_t channel = 0; channel < UART_CHANNEL_COUNT; channel++)
     pUART_Task_Cleanup((uart_channel_t)channel, tid);

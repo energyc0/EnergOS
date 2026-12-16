@@ -106,7 +106,7 @@ static void Parse_Prompt(struct args_for_tasks* p) {
     const char* a = g_cmds[i].name;
     const char* b = p->arg.argv[0];
     if (strcmp(a, b) == 0) {
-      uint32_t tid = Create(g_cmds[i].name, g_cmds[i].fn, &p->arg);
+      tid_t tid = Create(g_cmds[i].name, g_cmds[i].fn, &p->arg);
       if (tid == 0) {
         Write_Str("Error creating task.\n");
       } else {

@@ -60,13 +60,13 @@ static size_t captured_length;
 mutex_t tasks_mutex = MUTEX_INIT();
 
 task_t *Get_Current_Task(void) { return &current_task; }
-task_t *Get_Task(uint32_t tid) {
+task_t *Get_Task(tid_t tid) {
   (void)tid;
   return 0;
 }
 
-uint32_t Task_Create(const char *name, void (*entry)(void *), void *param,
-                     enum task_privilege privilege) {
+tid_t Task_Create(const char *name, void (*entry)(void *), void *param,
+                  enum task_privilege privilege) {
   (void)name;
   (void)entry;
   (void)param;

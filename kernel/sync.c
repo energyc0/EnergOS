@@ -8,13 +8,16 @@
 #include "task.h"
 
 typedef struct mutex_impl {
-  task_t* owner;
+  // Owner TID. 0 means the mutex is free. TIDs are assigned monotonically and
+  // never reused, so a stale owner can still be recognised after its task slot
+  // has been freed and reused by a new task.
+  tid_t owner_tid;
   event_t event;
 } mutex_impl_t;
 
 typedef struct spinlock_impl {
   atomic_flag locked;
-  _Atomic(task_t*) owner;
+  _Atomic(tid_t) owner_tid;
   uint32_t irq_state;
 } spinlock_impl_t;
 
@@ -194,14 +197,15 @@ sync_result_t Spinlock_Lock(spinlock_t* lck) {
   if (lck == 0) return S_INVALID_ARGUMENT;
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
   uint32_t irq_state = pIRQ_Save();
-  task_t* task = Get_Current_Task();
-  if (atomic_load_explicit(&impl->owner, memory_order_relaxed) == task) {
+  tid_t task_tid = Get_Current_Tid();
+  if (task_tid != 0 && atomic_load_explicit(&impl->owner_tid,
+                                            memory_order_relaxed) == task_tid) {
     pIRQ_Restore(irq_state);
     return S_REENTER;
   }
   while (
       atomic_flag_test_and_set_explicit(&impl->locked, memory_order_acquire));
-  atomic_store_explicit(&impl->owner, task, memory_order_relaxed);
+  atomic_store_explicit(&impl->owner_tid, task_tid, memory_order_relaxed);
   impl->irq_state = irq_state;
   return S_SUCCESS;
 }
@@ -210,13 +214,14 @@ sync_result_t Spinlock_Unlock(spinlock_t* lck) {
   if (lck == 0) return S_INVALID_ARGUMENT;
   spinlock_impl_t* impl = (spinlock_impl_t*)lck;
   uint32_t irq_state = pIRQ_Save();
-  task_t* task = Get_Current_Task();
-  if (atomic_load_explicit(&impl->owner, memory_order_relaxed) != task) {
+  tid_t task_tid = Get_Current_Tid();
+  if (task_tid == 0 || atomic_load_explicit(&impl->owner_tid,
+                                            memory_order_relaxed) != task_tid) {
     pIRQ_Restore(irq_state);
     return S_NOT_OWNER;
   }
   uint32_t lock_irq_state = impl->irq_state;
-  atomic_store_explicit(&impl->owner, 0, memory_order_relaxed);
+  atomic_store_explicit(&impl->owner_tid, 0, memory_order_relaxed);
   atomic_flag_clear_explicit(&impl->locked, memory_order_release);
   pIRQ_Restore(lock_irq_state);
   return S_SUCCESS;
@@ -226,23 +231,24 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
   critical_state_t state = Enter_Critical();
   task_t* task = Get_Current_Task();
+  tid_t task_tid = task ? task->tid : 0;
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
 
-  if (impl->owner == 0) {
-    impl->owner = task;
+  if (impl->owner_tid == 0) {
+    impl->owner_tid = task_tid;
     Exit_Critical(state);
     return S_SUCCESS;
   }
 
-  if (impl->owner == task) {
+  if (impl->owner_tid == task_tid) {
     Exit_Critical(state);
     return S_REENTER;
   }
-  if (impl->owner->state == T_UNUSED || impl->owner->state == T_ZOMBIE) {
+  if (Owner_Is_Gone(impl->owner_tid)) {
     // The owner is gone (for example a task killed by a memory fault). Take
     // the mutex over and report S_DEADTASK so the caller can recover whatever
     // resource the dead owner left behind.
-    impl->owner = task;
+    impl->owner_tid = task_tid;
     Exit_Critical(state);
     return S_DEADTASK;
   }
@@ -258,16 +264,16 @@ sync_result_t Kernel_Mutex_Unlock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
   critical_state_t state = Enter_Critical();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
-  task_t* task = Get_Current_Task();
+  tid_t task_tid = Get_Current_Tid();
   sync_result_t res;
-  if (impl->owner == task) {
+  if (task_tid != 0 && impl->owner_tid == task_tid) {
     task_t* awakened_task =
         Event_Signal(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE,
                      EVENT_SIGNAL_FLAG_WAKE_ONE);
     if (awakened_task) {
-      impl->owner = awakened_task;
+      impl->owner_tid = awakened_task->tid;
     } else {
-      impl->owner = 0;
+      impl->owner_tid = 0;
       Event_Clear_Bits(GET_EVENT_IMPL(&impl->event), SYNC_EVENT_AVAILABLE);
     }
     res = S_SUCCESS;
@@ -282,20 +288,20 @@ sync_result_t Kernel_Mutex_Try_Lock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
   critical_state_t state = Enter_Critical();
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
-  task_t* task = Get_Current_Task();
+  tid_t task_tid = Get_Current_Tid();
 
-  if (impl->owner == 0) {
-    impl->owner = task;
+  if (impl->owner_tid == 0) {
+    impl->owner_tid = task_tid;
     Exit_Critical(state);
     return S_SUCCESS;
   }
-  if (impl->owner == task) {
+  if (impl->owner_tid == task_tid) {
     Exit_Critical(state);
     return S_REENTER;
   }
-  if (impl->owner->state == T_UNUSED || impl->owner->state == T_ZOMBIE) {
+  if (Owner_Is_Gone(impl->owner_tid)) {
     // Same recovery as Kernel_Mutex_Lock: hand ownership to the caller.
-    impl->owner = task;
+    impl->owner_tid = task_tid;
     Exit_Critical(state);
     return S_DEADTASK;
   }

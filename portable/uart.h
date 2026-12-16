@@ -60,6 +60,6 @@ uint32_t pUART_Send_DMA(uart_channel_t channel, const uint8_t *buf, size_t size,
                         semaphore_binary_t *sem);
 
 // Abort an in-flight TX owned by the dead task and release its resources.
-void pUART_Task_Cleanup(uart_channel_t channel, uint32_t tid);
+void pUART_Task_Cleanup(uart_channel_t channel, tid_t tid);
 
 #endif

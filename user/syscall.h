@@ -17,7 +17,7 @@ void Exit(void);
 // Returns the task ID of the new task.
 // param is passed unchanged; its storage must remain valid while the task uses
 // it.
-uint32_t Create(const char *name, void (*entry)(void *param), void *param);
+tid_t Create(const char *name, void (*entry)(void *param), void *param);
 
 void Print_Task_List(void);
 
@@ -28,11 +28,11 @@ void Sleep(uint32_t ticks);
 // void Pause();
 
 // Try to wakeup the task from sleeping state.
-uint32_t Wakeup(uint32_t tid);
+uint32_t Wakeup(tid_t tid);
 
 // Wait for task to terminate and return.
 // Returns the task ID of the terminated task, or 0 if the task ID is invalid.
-uint32_t Wait(uint32_t tid);
+tid_t Wait(tid_t tid);
 
 // Read up to len bytes from fd into buf; returns the count read.
 size_t Read(int fd, void *buf, size_t len);
@@ -58,6 +58,6 @@ off_t Seek(int fd, off_t offset, enum seek_mode whence);
 uint32_t Get_Tick();
 
 // Use system call to access kernel task structure
-uint32_t Get_Tid();
+tid_t Get_Tid();
 
 #endif

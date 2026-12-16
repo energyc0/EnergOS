@@ -47,7 +47,7 @@ struct UART_HandlerDMA {
 
   /* TX */
   DMA_HandleTypeDef dma_tx;
-  uint32_t tx_owner_tid;
+  tid_t tx_owner_tid;
   // semaphore to access UART module for writing
   semaphore_binary_t sem_tx;
   semaphore_binary_t *callee_sem_tx;
@@ -521,7 +521,7 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size) {
                          HAL_UARTEx_GetRxEventType(huart));
 }
 
-void pUART_Task_Cleanup(uart_channel_t ch, uint32_t tid) {
+void pUART_Task_Cleanup(uart_channel_t ch, tid_t tid) {
   struct UART_HandlerDMA *h = Get_UART_Handler_DMA(ch);
   if (h == 0) return;
   if (h->tx_owner_tid != tid && h->tx_owner_tid != 0) return;

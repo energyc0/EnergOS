@@ -51,7 +51,7 @@ _Static_assert(offsetof(task_t, sp) == 0,
 // Mutex to access tasks_slab, task_count, and task_start_id.
 mutex_t tasks_mutex = MUTEX_INIT();
 static uint32_t task_count;
-static uint32_t task_start_id = 1;
+static tid_t task_start_id = 1;
 task_t *current_task = 0;
 
 static void Idle_Task(void *param) {
@@ -124,11 +124,11 @@ static eos_err_code_t Init_Task_Slab(void) {
 }
 
 #ifndef USE_MPU
-static void Init_Task(task_t *task, uint32_t tid, const char *name,
+static void Init_Task(task_t *task, tid_t tid, const char *name,
                       void (*entry)(void *param), void *param,
                       enum task_privilege privilege) {
 #else
-static void Init_Task(task_t *task, uint32_t tid, const char *name,
+static void Init_Task(task_t *task, tid_t tid, const char *name,
                       void (*entry)(void *param), void *param,
                       enum task_privilege privilege, size_t region_size,
                       uint32_t *region_base) {
@@ -163,8 +163,8 @@ static void Init_Task(task_t *task, uint32_t tid, const char *name,
   task->wakeup_time = 0;
 }
 
-uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
-                     enum task_privilege privilege) {
+tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
+                  enum task_privilege privilege) {
   if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
     return 0;
 
@@ -197,7 +197,7 @@ uint32_t Task_Create(const char *name, void (*entry)(void *param), void *param,
             region_base);
 #endif
   task_count++;
-  uint32_t ret = task->tid;
+  tid_t ret = task->tid;
   Kernel_Mutex_Unlock(&tasks_mutex);
   return ret;
 }
@@ -214,7 +214,7 @@ void Kernel_Task_Sleep(uint32_t ticks) {
   pPend_Task_Switch();
 }
 
-uint32_t Task_Fault_Delete(task_t *task) {
+tid_t Task_Fault_Delete(task_t *task) {
   if (!task) return 0;
 
   critical_state_t state = Enter_Critical();
@@ -223,7 +223,7 @@ uint32_t Task_Fault_Delete(task_t *task) {
     return 0;
   }
 
-  uint32_t tid = task->tid;
+  tid_t tid = task->tid;
   // The fault handler cannot release the task immediately: it is still running
   // on the stack it would free. Only mark it and let the reaper finish.
   task->state = T_ZOMBIE;
@@ -312,7 +312,7 @@ void Scheduler_Start(void) {
   pStart_First_Task();
 }
 
-task_t *Get_Task(uint32_t tid) {
+task_t *Get_Task(tid_t tid) {
   for (uint32_t i = 0; i < NTASKS; i++) {
     if (tasks[i].tid == tid) return &tasks[i];
   }
@@ -320,3 +320,13 @@ task_t *Get_Task(uint32_t tid) {
 }
 
 task_t *Get_Current_Task(void) { return current_task; }
+
+tid_t Get_Current_Tid(void) {
+  task_t *task = Get_Current_Task();
+  return task ? task->tid : 0;
+}
+
+int Owner_Is_Gone(tid_t tid) {
+  task_t *owner = Get_Task(tid);
+  return owner == 0 || owner->state == T_ZOMBIE || owner->state == T_UNUSED;
+}

@@ -34,16 +34,15 @@ int main(void) {
   TEST_CHECK(Task_Create(0, Entry, &parameter, T_USER) == 0);
   TEST_CHECK(Task_Create("invalid", 0, &parameter, T_USER) == 0);
   TEST_CHECK(
-      Task_Create("invalid", Entry, &parameter, (enum task_privilege)2) ==
-      0);
+      Task_Create("invalid", Entry, &parameter, (enum task_privilege)2) == 0);
 
-  uint32_t first_tid = Task_Create("first", Entry, &parameter, T_USER);
+  tid_t first_tid = Task_Create("first", Entry, &parameter, T_USER);
   uint32_t *first_stack = last_stack;
   TEST_CHECK(last_entry == Entry && last_param == &parameter);
-  uint32_t second_tid = Task_Create("second", Entry, 0, T_KERNEL);
+  tid_t second_tid = Task_Create("second", Entry, 0, T_KERNEL);
   uint32_t *second_stack = last_stack;
   TEST_CHECK(last_entry == Entry && last_param == 0);
-  uint32_t third_tid = Task_Create("third", Entry, 0, T_USER);
+  tid_t third_tid = Task_Create("third", Entry, 0, T_USER);
   uint32_t *third_stack = last_stack;
   TEST_CHECK(first_tid != 0 && second_tid != 0 && third_tid != 0);
   TEST_CHECK(first_tid != second_tid && second_tid != third_tid);
@@ -73,7 +72,7 @@ int main(void) {
   Scheduler_Switch();
   TEST_CHECK(current_task != first);
 
-  uint32_t reused_tid = Task_Create("reused", Entry, 0, T_USER);
+  tid_t reused_tid = Task_Create("reused", Entry, 0, T_USER);
   TEST_CHECK(reused_tid != 0 && Get_Task(reused_tid) == first);
 
   TEST_PASS("task tests passed");

@@ -30,7 +30,9 @@ static volatile uint32_t waiter_acquired_semaphore;
 static volatile uint32_t event_first_woken;
 static volatile uint32_t event_second_woken;
 static volatile uint32_t wait_all_event_woken;
-static task_t simulated_mutex_waiter;
+// Not a real task: it only impersonates the caller. TIDs are never reused, so
+// a non-zero value is enough to make it distinguishable from "no owner".
+static task_t simulated_mutex_waiter = {.tid = 1000};
 
 void Exit(void) { TEST_EXIT(2); }
 
@@ -105,6 +107,50 @@ static void Wait_All_Event_Task(void *param) {
   while (1) pPend_Task_Switch();
 }
 
+static void Reuse_Entry(void *param) {
+  (void)param;
+  while (1) pPend_Task_Switch();
+}
+
+// A task slot can be reused by Task_Create() after Task_Free(). The owner is
+// stored as a TID, so the dead owner is still recognised: Get_Task() returns
+// either the zombie/UNUSED slot or nothing at all for an old TID.
+static void Test_Mutex_Owner_Slot_Reuse(void) {
+  static mutex_t mutex = MUTEX_INIT();
+  task_t *caller = Get_Current_Task();
+
+  tid_t dead_tid = Task_Create("slot_dead", Reuse_Entry, 0, T_KERNEL);
+  TEST_CHECK(dead_tid != 0);
+  task_t *dead_task = Get_Task(dead_tid);
+  TEST_CHECK(dead_task != 0);
+
+  current_task = dead_task;
+  dead_task->state = T_RUNNING;
+  TEST_CHECK(Kernel_Mutex_Lock(&mutex) == S_SUCCESS);
+
+  // Free the slot in the name of the caller so the slab gets it back, then
+  // allocate a new task that lands on the very same slot.
+  current_task = caller;
+  Task_Free(dead_task);
+
+  tid_t live_tid = Task_Create("slot_live", Reuse_Entry, 0, T_KERNEL);
+  TEST_CHECK(live_tid != 0 && live_tid != dead_tid);
+  task_t *live_task = Get_Task(live_tid);
+  TEST_CHECK(live_task == dead_task);
+  TEST_CHECK(Get_Task(dead_tid) == 0);
+
+  current_task = live_task;
+  live_task->state = T_RUNNING;
+  // With a pointer-based owner this would see the reused slot in T_READY and
+  // block forever. The TID check must still report the dead owner.
+  TEST_CHECK(Kernel_Mutex_Lock(&mutex) == S_DEADTASK);
+  TEST_CHECK(Kernel_Mutex_Unlock(&mutex) == S_SUCCESS);
+
+  current_task = caller;
+  live_task->state = T_READY;
+  Task_Free(live_task);
+}
+
 static void Test_Mutex_Dead_Owner(void) {
   task_t *owner = Get_Current_Task();
   TEST_CHECK(Kernel_Mutex_Lock(&dead_owner_mutex) == S_SUCCESS);
@@ -162,6 +208,7 @@ static void Test_Event_Immediate_Cases(void) {
 
 static void Owner_Task(void *param) {
   (void)param;
+  Test_Mutex_Owner_Slot_Reuse();
   Test_Mutex_Dead_Owner();
 
   TEST_CHECK(Spinlock_Unlock(&test_spinlock) == S_NOT_OWNER);
@@ -245,13 +292,13 @@ int main(void) {
   TEST_CHECK(Kernel_Semaphore_Binary_Give(0) == S_INVALID_ARGUMENT);
   Test_Event_Immediate_Cases();
 
-  uint32_t owner_tid = Task_Create("sync_owner", Owner_Task, 0, T_KERNEL);
-  uint32_t waiter_tid = Task_Create("sync_waiter", Waiter_Task, 0, T_KERNEL);
-  uint32_t event_waiter_one_tid =
+  tid_t owner_tid = Task_Create("sync_owner", Owner_Task, 0, T_KERNEL);
+  tid_t waiter_tid = Task_Create("sync_waiter", Waiter_Task, 0, T_KERNEL);
+  tid_t event_waiter_one_tid =
       Task_Create("event_waiter_one", Event_Waiter_One, 0, T_KERNEL);
-  uint32_t event_waiter_two_tid =
+  tid_t event_waiter_two_tid =
       Task_Create("event_waiter_two", Event_Waiter_Two, 0, T_KERNEL);
-  uint32_t wait_all_event_tid =
+  tid_t wait_all_event_tid =
       Task_Create("wait_all_event", Wait_All_Event_Task, 0, T_KERNEL);
   TEST_CHECK(owner_tid != 0 && waiter_tid != 0 && event_waiter_one_tid != 0 &&
              event_waiter_two_tid != 0 && wait_all_event_tid != 0);

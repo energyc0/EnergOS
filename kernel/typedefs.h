@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include "portable/kernel_config.h"
 
+/* Task identifier. Assigned monotonically and never reused. */
+typedef uint32_t tid_t;
+
 typedef enum energos_err_code {
   EOS_ERR_ERROR = -1,
   EOS_ERR_OK = 0,

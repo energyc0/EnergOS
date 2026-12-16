@@ -10,7 +10,7 @@ mutex_t printer_mutex = MUTEX_INIT();
 
 static void Sleepy_Task(void* param) {
   (void)param;
-  uint32_t tid = Get_Tid();
+  tid_t tid = Get_Tid();
   while (1) {
     Write_Str("TID: ");
     Write_Int(tid);
@@ -24,8 +24,8 @@ static void Sleepy_Task(void* param) {
 
 void Printer(void* msg_and_time) {
   if (msg_and_time) {
-    uint32_t tid = Get_Tid();
-    uint32_t sleepy_task_id = Create("Sleepy_Task", Sleepy_Task, 0);
+    tid_t tid = Get_Tid();
+    tid_t sleepy_task_id = Create("Sleepy_Task", Sleepy_Task, 0);
     struct msg_and_time* arg = msg_and_time;
     while (1) {
       Sleep(arg->sleep_time);

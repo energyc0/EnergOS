@@ -60,6 +60,7 @@ static size_t captured_length;
 mutex_t tasks_mutex = MUTEX_INIT();
 
 task_t *Get_Current_Task(void) { return &current_task; }
+tid_t Get_Current_Tid(void) { return current_task.tid; }
 task_t *Get_Task(tid_t tid) {
   (void)tid;
   return 0;

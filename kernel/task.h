@@ -41,7 +41,9 @@ typedef struct task {
   // Else configure to the region_base base and region_size size.
 
   uint32_t *region_base;
-  size_t region_size;
+  // This value must be precomputed for faster context switching.
+  // Platform dependent computation used in changing regions faster.
+  size_t region_size_field;
 #endif
 
   // Public memebers of the task_t struct.
@@ -66,6 +68,21 @@ typedef struct task {
 // it.
 tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
                   enum task_privilege privilege);
+
+#ifdef USE_MPU
+// Kernel-only constructor for a task with a dedicated executable region.
+// region_size_field is the precomputed region size for the executable region
+// mapping. The region is not inherited from the current task. Pass
+// region_base = NULL and region_size_field = 0 to use the default kernel or
+// user text mapping.
+// Creates task and returns its id.
+// Valid tid is a value more than 0.
+// Return 0 on error.
+tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
+                              void *param, uint32_t *region_base,
+                              size_t region_size_field,
+                              enum task_privilege privilege);
+#endif
 
 // Fault-only deletion. Marks the task as a zombie and queues it for the reaper,
 // because a faulting task cannot safely release its own stack and resources.
@@ -101,6 +118,6 @@ tid_t Get_Current_Tid(void);
 // A task slot can be reused with a new TID, so checking the owner's state is
 // not enough. Get_Task() returns the zombie, an unused slot, or NULL when the
 // TID no longer exists, which makes the dead-owner detection survive reuse.
-int Owner_Is_Gone(tid_t tid);
+int Is_Owner_Gone(tid_t tid);
 
 #endif

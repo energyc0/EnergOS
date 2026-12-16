@@ -130,7 +130,7 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
 #else
 static void Init_Task(task_t *task, tid_t tid, const char *name,
                       void (*entry)(void *param), void *param,
-                      enum task_privilege privilege, size_t region_size,
+                      enum task_privilege privilege, size_t region_size_field,
                       uint32_t *region_base) {
 #endif
   size_t task_idx = (size_t)(task - tasks);
@@ -147,7 +147,7 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
 #else
   task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param);
   task->region_base = region_base;
-  task->region_size = pMpu_Size_Field(region_size);
+  task->region_size_field = region_size_field;
   task->guard_base = stack_slot;
 #endif
 
@@ -163,11 +163,8 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
   task->wakeup_time = 0;
 }
 
-tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
-                  enum task_privilege privilege) {
-  if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
-    return 0;
-
+// Allocates a zeroed task slot. On success tasks_mutex stays locked.
+static task_t *Alloc_Task(void) {
   Kernel_Mutex_Lock(&tasks_mutex);
   if (Init_Task_Slab() != EOS_ERR_OK) {
     Kernel_Mutex_Unlock(&tasks_mutex);
@@ -181,26 +178,60 @@ tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
   }
 
   *task = (task_t){0};
-#ifndef USE_MPU
-  Init_Task(task, task_start_id++, name, entry, param, privilege);
-#else
-  uint32_t *region_base;
-  size_t region_size;
-  if (current_task) {
-    region_size = current_task->region_size;
-    region_base = current_task->region_base;
-  } else {
-    region_base = 0;
-    region_size = 0;
-  }
-  Init_Task(task, task_start_id++, name, entry, param, privilege, region_size,
-            region_base);
-#endif
+  return task;
+}
+
+static tid_t Finish_Task_Create(task_t *task) {
   task_count++;
   tid_t ret = task->tid;
   Kernel_Mutex_Unlock(&tasks_mutex);
   return ret;
 }
+
+#ifdef USE_MPU
+tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
+                              void *param, uint32_t *region_base,
+                              size_t region_size_field,
+                              enum task_privilege privilege) {
+  if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
+    return 0;
+
+  // Either both are zero (default mapping) or both describe a region.
+  if ((region_base == 0) != (region_size_field == 0)) return 0;
+
+  task_t *task = Alloc_Task();
+  if (task == 0) return 0;
+
+  Init_Task(task, task_start_id++, name, entry, param, privilege,
+            region_size_field, region_base);
+  return Finish_Task_Create(task);
+}
+
+tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
+                  enum task_privilege privilege) {
+  // A child task inherits the executable region of its parent.
+  uint32_t *region_base = 0;
+  size_t region_size_field = 0;
+  if (current_task) {
+    region_base = current_task->region_base;
+    region_size_field = current_task->region_size_field;
+  }
+  return Task_Create_With_Region(name, entry, param, region_base,
+                                 region_size_field, privilege);
+}
+#else
+tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
+                  enum task_privilege privilege) {
+  if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
+    return 0;
+
+  task_t *task = Alloc_Task();
+  if (task == 0) return 0;
+
+  Init_Task(task, task_start_id++, name, entry, param, privilege);
+  return Finish_Task_Create(task);
+}
+#endif
 
 void Kernel_Task_Sleep(uint32_t ticks) {
   if (ticks == 0) return;
@@ -326,7 +357,7 @@ tid_t Get_Current_Tid(void) {
   return task ? task->tid : 0;
 }
 
-int Owner_Is_Gone(tid_t tid) {
+int Is_Owner_Gone(tid_t tid) {
   task_t *owner = Get_Task(tid);
   return owner == 0 || owner->state == T_ZOMBIE || owner->state == T_UNUSED;
 }

@@ -60,7 +60,7 @@ void pSet_Current_Task_Context(void) {
     // A task-specific region (for example, a loaded executable).
     region_base = (uint32_t)task->region_base;
     region_rasr = MPU_RASR_VALUE(
-        task->region_size,
+        task->region_size_field,
         task->privilege == T_USER ? MPU_AP_PRIV_RO_URO : MPU_AP_PRIV_RO, 0u);
     Mpu_Set_Region(MPU_REGION_TASK1, 0u, 0u);
   } else if (task->privilege == T_KERNEL) {

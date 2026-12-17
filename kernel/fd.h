@@ -13,10 +13,6 @@
 #include <stdint.h>
 #include "kernel/typedefs.h"
 
-#define FD_STDIN 0
-#define FD_STDOUT 1
-#define FD_STDERR 2
-
 enum fd_type {
   FD_TYPE_INVALID = 0,  // Invalid file descriptor type
   FD_TYPE_UART_QUEUE =

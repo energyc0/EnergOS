@@ -17,4 +17,9 @@ size_t itox(uint32_t value, char *destination, size_t destination_size);
 #define max(a, b) {((a) > (b)) ? (a) : (b)}
 #define min(a, b) {((a) < (b)) ? (a) : (b)}
 
+#define BUFLEN(buf) (sizeof(buf) / sizeof(buf[0]))
+
+#define INT_BUFFER_SIZE 12
+#define HEX_BUFFER_SIZE 11
+
 #endif

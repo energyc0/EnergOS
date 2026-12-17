@@ -1,8 +1,7 @@
 #include "printer.h"
 
-#include "io.h"
-#include "portable/time.h"
-#include "sync.h"
+#include "user/io.h"
+#include "user/sync.h"
 #include "user/syscall.h"
 
 mutex_t printer_mutex = MUTEX_INIT();

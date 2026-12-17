@@ -6,6 +6,7 @@
 #include "portable/irq.h"
 #include "portable/scheduler.h"
 #include "task.h"
+#include "user/typedefs.h"
 
 typedef struct mutex_impl {
   // Owner TID. 0 means the mutex is free. TIDs are assigned monotonically and
@@ -231,7 +232,11 @@ sync_result_t Kernel_Mutex_Lock(mutex_t* mtx) {
   if (mtx == 0) return S_INVALID_ARGUMENT;
   critical_state_t state = Enter_Critical();
   task_t* task = Get_Current_Task();
-  tid_t task_tid = task ? task->tid : 0;
+  if (task == 0) {
+    Exit_Critical(state);
+    return S_INVALID_ARGUMENT;
+  }
+  tid_t task_tid = task->tid;
   mutex_impl_t* impl = GET_MUTEX_IMPL(mtx);
 
   if (impl->owner_tid == 0) {

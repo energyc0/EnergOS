@@ -1,6 +1,5 @@
 #include <stdint.h>
 
-#include "kernel/fd.h"
 #include "syscall.h"
 #include "util/string.h"
 #include "util/util.h"

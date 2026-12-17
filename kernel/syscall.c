@@ -14,7 +14,6 @@
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
-#include "third_party/LittleFS/lfs.h"
 
 #define EOS_ERR_TO_UINT32(error) ((uint32_t)(eos_err_code_t)(error))
 
@@ -65,11 +64,6 @@ static int Is_User_Readable_Buffer(const void *buf, size_t len) {
 
 // Syscall for pJump_Task()
 void Jump_Task(void) { pSystem_Call(SYSCALL_JUMP_TASK); }
-
-static void Syscall_Exit(void) {
-  Task_Free(Get_Current_Task());
-  pPend_Task_Switch();
-}
 
 static tid_t Syscall_Create(const char *name, void (*entry)(void *param),
                             void *param) {
@@ -285,7 +279,7 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
       pPend_Task_Switch();
       break;
     case SYSCALL_EXIT:
-      Syscall_Exit();
+      Kernel_Exit();
       break;
     case SYSCALL_CREATE:
       *ret = (uint32_t)Syscall_Create((const char *)arg0,

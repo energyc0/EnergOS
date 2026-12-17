@@ -143,9 +143,10 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
   task->entry = entry;
 #ifndef USE_MPU
   task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param,
-                              STACK_CANARY);
+                              privilege, STACK_CANARY);
 #else
-  task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param);
+  task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param,
+                              privilege);
   task->region_base = region_base;
   task->region_size_field = region_size_field;
   task->guard_base = stack_slot;
@@ -360,4 +361,9 @@ tid_t Get_Current_Tid(void) {
 int Is_Owner_Gone(tid_t tid) {
   task_t *owner = Get_Task(tid);
   return owner == 0 || owner->state == T_ZOMBIE || owner->state == T_UNUSED;
+}
+
+void Kernel_Exit() {
+  Task_Free(Get_Current_Task());
+  pPend_Task_Switch();
 }

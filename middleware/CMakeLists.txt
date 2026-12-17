@@ -1,15 +1,20 @@
 add_library(MIDDLEWARE STATIC
-    ${PLATFORM_DIR}/lfs_port.c
     fs_lfs.c
 )
 
 target_include_directories(MIDDLEWARE
-    PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}
+PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_PROJECT_SOURCE_DIR}
+PRIVATE
+    ${KERNEL_DIR}
 )
 
 target_link_libraries(MIDDLEWARE
-    PUBLIC
-        LFS
-        PORT_LIB
+PRIVATE
+    LFS
+    LFS_PORT
+    THIRD_PARTY_HEADERS
+    UTILITY
+    PLATFORM_CONFIG
 )

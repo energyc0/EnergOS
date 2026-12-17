@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "kernel/typedefs.h"
+#include "user/typedefs.h"
 
 /* All the syscalls return 0 on failure */
 

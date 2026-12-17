@@ -76,6 +76,7 @@ tid_t Task_Create(const char *name, void (*entry)(void *), void *param,
 }
 
 void Task_Free(task_t *task) { (void)task; }
+void Kernel_Exit(void) {}
 void Kernel_Task_Sleep(uint32_t ticks) {
   captured_sleep_ticks = ticks;
   task_sleep_calls++;

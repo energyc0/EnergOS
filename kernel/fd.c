@@ -2,14 +2,15 @@
 
 #include <stdint.h>
 
-#include "kernel/kassert.h"
-#include "kernel/task.h"
-#include "kernel/typedefs.h"
-#include "kernel/uart_queue.h"
+#include "kassert.h"
+#include "task.h"
+#include "typedefs.h"
+#include "uart_queue.h"
 #include "kernel_config.h"
 #include "fs.h"
 #include "portable/uart.h"
 #include "sync.h"
+#include "util/util.h"
 
 struct fd_entry {
   tid_t owner_tid;

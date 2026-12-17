@@ -3,10 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "io.h"
-#include "kernel/typedefs.h"
-#include "portable/kernel_config.h"
-#include "syscall.h"
+#include "user/io.h"
 #include "user/syscall.h"
 #include "util/slab.h"
 #include "util/string.h"
@@ -16,13 +13,18 @@
 #define SHELL_CR 0x0D
 #define SHELL_LF 0x0A
 
+typedef struct task_args {
+  int argc;
+  char* argv[SHELL_MAX_ARGS];
+} task_args_t;
+
 struct args_for_tasks {
   char line[SHELL_MAX_LINE];
   task_args_t arg;
 };
 
 static slab_t shell_slab;
-static struct args_for_tasks task_args[NTASKS];
+static struct args_for_tasks task_args[SHELL_MAX_TASKS];
 
 static void Help(void* param);
 static void Echo(void* param);

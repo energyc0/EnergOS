@@ -25,9 +25,6 @@
 // Timer tick in milliseconds
 #define TIMER_TICK F_CPU / 1000 - 1
 
-#define SHELL_MAX_LINE 128u
-#define SHELL_MAX_ARGS 16u
-
 // Maximum number of file descriptors globally
 #define FD_NUM 16
 

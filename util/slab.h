@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "kernel/typedefs.h"
+#include "user/typedefs.h"
 
 #define SLAB_MIN_OBJ_SIZE sizeof(void*)
 // Align memory to word boundary (4 bytes for 32-bit MCUs)

@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdatomic.h>
-#include "kernel/typedefs.h"
+#include "user/typedefs.h"
 
 /*
   User MUST initialize ring_buffer before use all the operations, otherwise UB.

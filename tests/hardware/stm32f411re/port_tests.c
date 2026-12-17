@@ -20,12 +20,13 @@ static uint32_t user_control;
 task_t *Get_Current_Task(void) { return test_current_task; }
 
 void Exit(void) {}
+void Kernel_Exit(void) {}
 
 static void Test_Task_Stack_Frame(void) {
   uint32_t task_stack[32];
   uint32_t argument = 0x12345678;
   uint32_t *stack_top = &task_stack[31];
-  uint32_t *saved_sp = pTask_Stack_Init(stack_top, Test_Entry, &argument);
+  uint32_t *saved_sp = pTask_Stack_Init(stack_top, Test_Entry, &argument, T_USER);
   uint32_t *exception_frame = saved_sp + 9;
 
   TEST_CHECK(saved_sp == &task_stack[14]);

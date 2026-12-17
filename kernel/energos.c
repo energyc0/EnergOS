@@ -1,6 +1,5 @@
 #include <stdint.h>
 #include "kernel/sync.h"
-#include "kernel/typedefs.h"
 #include "fs.h"
 #include "file_rx_tx.h"
 #include "kassert.h"
@@ -10,8 +9,9 @@
 #include "string.h"
 #include "uart_queue.h"
 #include "reaper.h"
-#include "user/bad_task.h"
-#include "user/shell.h"
+#include "apps/bad_task.h"
+#include "apps/shell.h"
+
 /*
 static const char task_message_1[] __attribute__((section(".user_rodata"))) =
     "p1\n";

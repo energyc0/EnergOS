@@ -120,4 +120,7 @@ tid_t Get_Current_Tid(void);
 // TID no longer exists, which makes the dead-owner detection survive reuse.
 int Is_Owner_Gone(tid_t tid);
 
+// Exit in kernelspace
+void Kernel_Exit();
+
 #endif

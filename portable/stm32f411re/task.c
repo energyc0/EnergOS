@@ -19,25 +19,28 @@ extern uint32_t __user_text_start;
 
 #ifndef USE_MPU
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
-                           void *param, uint32_t stack_canary) {
+                           void *param, enum task_privilege privilege,
+                           uint32_t stack_canary) {
   // Set stack canary
   stack_top -= STACK_CANARY_TIMES;
   for (uint32_t i = 0; i < STACK_CANARY_TIMES; i++) stack_top[i] = stack_canary;
 #else
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
-                           void *param) {
+                           void *param, enum task_privilege privilege) {
 #endif
 
   // Create exception frame
   stack_top -= 8;
   stack_top[7] = 0x1000000;             // xPSR, enable Thumb mode, 24 bit = 1
   stack_top[6] = (uint32_t)task_entry;  // PC
-  stack_top[5] = (uint32_t)Exit;        // Return address of task
-  stack_top[4] = 0;                     // R12
-  stack_top[3] = 0;                     // R3
-  stack_top[2] = 0;                     // R2
-  stack_top[1] = 0;                     // R1
-  stack_top[0] = (uint32_t)param;       // R0
+  stack_top[5] =
+      (uint32_t)(privilege == T_USER ? Exit
+                                     : Kernel_Exit);  // Return address of task
+  stack_top[4] = 0;                                   // R12
+  stack_top[3] = 0;                                   // R3
+  stack_top[2] = 0;                                   // R2
+  stack_top[1] = 0;                                   // R1
+  stack_top[0] = (uint32_t)param;                     // R0
   *(--stack_top) = 0xFFFFFFFD;  // Return to Thread mode using this task's PSP.
   stack_top -= 8;               // Reserve space for R4-R11
 

@@ -5,15 +5,18 @@
 #include <stdint.h>
 #include "kernel_config.h"
 
+#include "kernel/task.h"
+
 #ifndef USE_MPU
 // Must initialize stack of the starting task and set stack_canary,
 // returns new stack top.
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
-                           void *param, uint32_t stack_canary);
+                           void *param, enum task_privilege privilege,
+                           uint32_t stack_canary);
 
 #else
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
-                           void *param);
+                           void *param, enum task_privilege privilege);
 #endif
 void pScheduler_Init(void);
 void pStart_First_Task(void);

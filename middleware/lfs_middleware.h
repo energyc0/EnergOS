@@ -3,7 +3,7 @@
 
 #include "kernel/typedefs.h"
 #include "lfs_config.h"
-#include "LittleFS/lfs.h"
+#include "lfs.h"
 
 struct fs_file;
 

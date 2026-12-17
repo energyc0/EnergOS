@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#include "kernel/typedefs.h"
+#include "user/typedefs.h"
 
 sync_result_t Mutex_Lock(mutex_t* mtx);
 sync_result_t Mutex_Unlock(mutex_t* mtx);

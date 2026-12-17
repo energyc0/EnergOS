@@ -9,7 +9,9 @@
 typedef uint16_t enx_flags_t;
 
 // Otherwise execute in Flash
-#define ENX_FL_RAM 0x1
+#define ENX_FL_RAM 0x01
+// Otherwise execute in USER mode
+#define ENX_FL_KERNEL 0x02
 
 /* EnergOS executable  (.enx)*/
 struct enx_header {

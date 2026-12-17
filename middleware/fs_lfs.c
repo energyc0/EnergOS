@@ -4,7 +4,7 @@
 #include "third_party/LittleFS/lfs.h"
 #include "lfs_middleware.h"
 #include "portable/kernel_config.h"
-#include "slab.h"
+#include "util/slab.h"
 #include "kernel/typedefs.h"
 
 struct fs_file {

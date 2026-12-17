@@ -13,6 +13,7 @@
 #define MPU_REGION_USER_RAM 3u
 #define MPU_REGION_TASK0 4u
 #define MPU_REGION_TASK1 5u
+#define MPU_REGION_SHARED 6u
 #define MPU_REGION_GUARD 7u
 
 // Values for the RASR.AP field.
@@ -47,6 +48,8 @@
   MPU_RASR_VALUE(MPU_RASR_SIZE_128KB, MPU_AP_PRIV_RO_URO, 0u)
 #define MPU_USER_TEXT_HIGH_RASR \
   MPU_RASR_VALUE(MPU_RASR_SIZE_256KB, MPU_AP_PRIV_RO_URO, 0u)
+#define MPU_SHARED_TEXT_RASR \
+  MPU_RASR_VALUE(MPU_RASR_SIZE_16KB, MPU_AP_PRIV_RO_URO, 0u)
 
 // Configure a region directly through the MPU registers.
 static inline void Mpu_Set_Region(uint32_t number, uint32_t base,

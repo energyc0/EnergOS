@@ -54,7 +54,8 @@ SECTIONS
 
     *CMakeFiles/energos.elf.dir/*.obj(.text .text.* .glue_7 .glue_7t .eh_frame)
     *libHAL.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
-    *libLFS.a:*(.text .text.* .glue_7 .glue_7t)
+    *libLFS.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
+    *libLFS_PORT.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
     *(.glue_7 .glue_7t .vfp11_veneer .v4_bx .iplt)
 
     KEEP (*(.init))
@@ -63,13 +64,36 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH_KERNEL
 
+  /* Public user API lives at the beginning of FLASH_USER. The fixed-size
+   * padding makes it one MPU-aligned shared region that stays mapped even
+   * when a task gets its own executable region. */
+  .shared_text :
+  {
+    __shared_text_start = .;
+    . = ALIGN(4);
+    *(.shared_text .shared_text*)
+    *libSYSCALL_ABI.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
+    *libUSER.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
+    *libUTILITY.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
+    *(.shared_rodata .shared_rodata*)
+    *libUSER.a:*(.rodata .rodata.*)
+    *libSYSCALL_ABI.a:*(.rodata .rodata.*)
+    *libUTILITY.a:*(.rodata .rodata.*)
+    . = ALIGN(4);
+    __shared_used_end = .;
+    . = __shared_text_start + 16K;
+    __shared_text_end = .;
+  } >FLASH_USER
+
+  ASSERT(__shared_used_end <= __shared_text_end,
+         "Public API shared region exceeds 16 KiB")
+
   /* The user program code and other data goes into FLASH_USER */
   .user_text :
     {
     . = ALIGN(4);
     *(.user_text .user_text*)
-    *libUSER.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
-    *libUTILITY.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
+    *libAPPS.a:*(.text .text.* .glue_7 .glue_7t .eh_frame)
     . = ALIGN(4);
   } >FLASH_USER
 
@@ -83,6 +107,7 @@ SECTIONS
     *libHAL.a:*(.rodata .rodata.*)
     *libgcc.a:*(.rodata .rodata.*)
     *libLFS.a:*(.rodata .rodata.*)
+    *libLFS_PORT.a:*(.rodata .rodata.*)
     *libMIDDLEWARE.a:*(.rodata .rodata.*)
     . = ALIGN(4);
   } >FLASH_KERNEL
@@ -93,8 +118,7 @@ SECTIONS
   {
     . = ALIGN(4);
     *(.user_rodata .user_rodata.*)
-    *libUSER.a:*(.rodata .rodata.*)
-    *libUTILITY.a:*(.rodata .rodata.*)
+    *libAPPS.a:*(.rodata .rodata.*)
     . = ALIGN(4);
   } >FLASH_USER
 
@@ -139,6 +163,7 @@ SECTIONS
     *libPORT_LIB.a:*(.data .data.*)
     *libHAL.a:*(.data .data.*)
     *libLFS.a:*(.data .data.*)
+    *libLFS_PORT.a:*(.data .data.*)
     *libMIDDLEWARE.a:*(.data .data.*)
     *(.igot.plt)
 
@@ -152,7 +177,7 @@ SECTIONS
     _user_sdata = .;        /* create a global symbol at data start */
 
     *(.user_data user_data*)
-    *libUSER.a:*(.data .data.*)
+    *libAPPS.a:*(.data .data.*)
     *libUTILITY.a:*(.data .data.*)
 
     . = ALIGN(4);
@@ -171,6 +196,7 @@ SECTIONS
     *libPORT_LIB.a:*(.bss .bss.* COMMON)
     *libHAL.a:*(.bss .bss.* COMMON)
     *libLFS.a:*(.bss .bss.* COMMON)
+    *libLFS_PORT.a:*(.bss .bss.* COMMON)
     *libMIDDLEWARE.a:*(.bss .bss.* COMMON)
 
     . = ALIGN(4);
@@ -184,7 +210,7 @@ SECTIONS
     /* This is used by the startup in order to initialize the .bss secion */
     __user_bss_start__ = .;
     *(.user_bss .user_bss.*)
-    *libUSER.a:*(.bss .bss.* COMMON)
+    *libAPPS.a:*(.bss .bss.* COMMON)
     *libUTILITY.a:*(.bss .bss.* COMMON)
 
     . = ALIGN(4);

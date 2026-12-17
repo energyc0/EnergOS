@@ -46,6 +46,8 @@ extern uint32_t __kernel_ram_end;
 
 extern uint32_t __user_text_start;
 extern uint32_t __user_text_end;
+extern uint32_t __shared_text_start;
+extern uint32_t __shared_text_end;
 extern uint32_t __user_text_load_start;
 extern uint32_t __user_text_load_end;
 extern uint32_t __user_ram_start;
@@ -84,6 +86,11 @@ void Init_MPU(void) {
                  MPU_KERNEL_RAM_RASR);
   Mpu_Set_Region(MPU_REGION_USER_RAM, (uint32_t)&__user_ram_start,
                  MPU_USER_RAM_RASR);
+
+  // Public user API lives at the beginning of FLASH_USER. Keep this region
+  // static so it stays accessible when a task gets its own executable region.
+  Mpu_Set_Region(MPU_REGION_SHARED, (uint32_t)&__shared_text_start,
+                 MPU_SHARED_TEXT_RASR);
 
   // Initially the whole user text area is mapped. The kernel text is already
   // covered by MPU_REGION_KERNEL_TEXT. pSet_Current_Task_Context() replaces

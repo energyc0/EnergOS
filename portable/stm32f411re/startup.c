@@ -78,35 +78,28 @@ void Init_MPU(void) {
 
   HAL_MPU_Disable();
 
-  // Static regions: boot area, the whole kernel text and the RAM areas.
+  // Static regions: boot area and the shared public user API. Kernel and user
+  // text/RAM mappings are installed on every context switch.
   Mpu_Set_Region(MPU_REGION_BOOT, (uint32_t)&__boot_text_start, MPU_BOOT_RASR);
-  Mpu_Set_Region(MPU_REGION_KERNEL_TEXT, (uint32_t)&__kernel_text_start,
-                 MPU_KERNEL_TEXT_RASR);
-  Mpu_Set_Region(MPU_REGION_KERNEL_RAM, (uint32_t)&__kernel_ram_start,
-                 MPU_KERNEL_RAM_RASR);
-  Mpu_Set_Region(MPU_REGION_USER_RAM, (uint32_t)&__user_ram_start,
-                 MPU_USER_RAM_RASR);
-
-  // Public user API lives at the beginning of FLASH_USER. Keep this region
-  // static so it stays accessible when a task gets its own executable region.
   Mpu_Set_Region(MPU_REGION_SHARED, (uint32_t)&__shared_text_start,
                  MPU_SHARED_TEXT_RASR);
 
-  // Initially the whole user text area is mapped. The kernel text is already
-  // covered by MPU_REGION_KERNEL_TEXT. pSet_Current_Task_Context() replaces
-  // these regions with the current task's executable region on every switch.
-  // Peripherals are accessible to privileged tasks through the default memory
-  // map and stay inaccessible to unprivileged tasks.
-  Mpu_Set_Region(MPU_REGION_TASK0, (uint32_t)&__user_text_start,
-                 MPU_USER_TEXT_LOW_RASR);
-  Mpu_Set_Region(MPU_REGION_TASK1,
-                 (uint32_t)&__user_text_start + MPU_USER_TEXT_LOW_SIZE,
-                 MPU_USER_TEXT_HIGH_RASR);
+  // Leave task regions disabled until pSet_Current_Task_Context() configures
+  // the first task. Privileged boot code uses the default memory map.
+  Mpu_Set_Region(MPU_REGION_TASK_TEXT, 0u, 0u);
+  Mpu_Set_Region(MPU_REGION_TASK_DATA, 0u, 0u);
 
   SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk;
   __DSB();
   __ISB();
 
+  // MPU_PRIVILEGED_DEFAULT sets MPU_CTRL.PRIVDEFENA. Privileged code
+  // (interrupt handlers and kernel tasks) uses the architecture default memory
+  // map for addresses not covered by an enabled region, while unprivileged
+  // user tasks can only access explicitly mapped regions. Enabled regions
+  // still override the default map for both. This is why kernel text/RAM are
+  // mapped only when a kernel task runs, and handlers can still execute and
+  // access kernel memory while a user task is active.
   HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
 }
 

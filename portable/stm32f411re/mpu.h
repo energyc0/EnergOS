@@ -4,15 +4,22 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "kernel/task.h"
 #include "stm32f411xe.h"
 
 // MPU region numbers used by the STM32F411RE port.
+// Static regions: boot (0) and shared public user API (6). Per-task regions
+// are installed on every context switch: 4 = task text, 5 = task data and
+// 7 = stack guard. Regions 1..3 are unused.
+//
+// The MPU runs with HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT), so PRIVDEFENA is
+// set: privileged handlers and kernel tasks can use the default memory map
+// for addresses outside enabled regions, while unprivileged user tasks can
+// only access explicitly mapped regions. Enabled regions override the default
+// map for privileged code as well.
 #define MPU_REGION_BOOT 0u
-#define MPU_REGION_KERNEL_TEXT 1u
-#define MPU_REGION_KERNEL_RAM 2u
-#define MPU_REGION_USER_RAM 3u
-#define MPU_REGION_TASK0 4u
-#define MPU_REGION_TASK1 5u
+#define MPU_REGION_TASK_TEXT 4u
+#define MPU_REGION_TASK_DATA 5u
 #define MPU_REGION_SHARED 6u
 #define MPU_REGION_GUARD 7u
 
@@ -24,16 +31,20 @@
 #define MPU_AP_PRIV_RO_URO 6u
 
 // Values for the RASR.SIZE field: region size is 2^(SIZE + 1) bytes.
+#define MPU_RASR_SIZE_8KB 12u
 #define MPU_RASR_SIZE_16KB 13u
 #define MPU_RASR_SIZE_64KB 15u
 #define MPU_RASR_SIZE_128KB 16u
-#define MPU_RASR_SIZE_256KB 17u
 
-#define MPU_USER_TEXT_LOW_SIZE (128u * 1024u)
+// Disable the top three 8 KiB subregions of the 64 KiB user RAM region.
+#define MPU_USER_RAM_SRD 0xE0u
 
 #define MPU_RASR_VALUE(size, access, xn)                           \
   (MPU_RASR_ENABLE_Msk | ((uint32_t)(size) << MPU_RASR_SIZE_Pos) | \
    ((uint32_t)(access) << MPU_RASR_AP_Pos) | ((xn) ? MPU_RASR_XN_Msk : 0u))
+
+#define MPU_RASR_VALUE_SRD(size, access, xn, srd) \
+  (MPU_RASR_VALUE(size, access, xn) | ((uint32_t)(srd) << MPU_RASR_SRD_Pos))
 
 // Full regions used when a task does not request a dedicated executable
 // region.
@@ -42,21 +53,35 @@
   MPU_RASR_VALUE(MPU_RASR_SIZE_64KB, MPU_AP_PRIV_RO, 0u)
 #define MPU_KERNEL_RAM_RASR \
   MPU_RASR_VALUE(MPU_RASR_SIZE_64KB, MPU_AP_PRIV_RW, 1u)
-#define MPU_USER_RAM_RASR \
-  MPU_RASR_VALUE(MPU_RASR_SIZE_64KB, MPU_AP_FULL_ACCESS, 1u)
-#define MPU_USER_TEXT_LOW_RASR \
+// The top three 8 KiB subregions stay unmapped so loadable executables get
+// isolated per-task data regions on top of RAM_USER.
+#define MPU_USER_RAM_RASR                                        \
+  MPU_RASR_VALUE_SRD(MPU_RASR_SIZE_64KB, MPU_AP_FULL_ACCESS, 1u, \
+                     MPU_USER_RAM_SRD)
+// Monolithic user programs occupy one 128 KiB flash region. The remaining
+// 256 KiB of the original user flash area is reserved for loadable slots.
+#define MPU_USER_TEXT_RASR \
   MPU_RASR_VALUE(MPU_RASR_SIZE_128KB, MPU_AP_PRIV_RO_URO, 0u)
-#define MPU_USER_TEXT_HIGH_RASR \
-  MPU_RASR_VALUE(MPU_RASR_SIZE_256KB, MPU_AP_PRIV_RO_URO, 0u)
 #define MPU_SHARED_TEXT_RASR \
   MPU_RASR_VALUE(MPU_RASR_SIZE_16KB, MPU_AP_PRIV_RO_URO, 0u)
 
 // Configure a region directly through the MPU registers.
+// Used only in portable/ directory.
 static inline void Mpu_Set_Region(uint32_t number, uint32_t base,
                                   uint32_t rasr) {
   MPU->RBAR = (base & MPU_RBAR_ADDR_Msk) | (number & MPU_RBAR_REGION_Msk) |
               MPU_RBAR_VALID_Msk;
   MPU->RASR = rasr;
 }
+
+void Mpu_Set_Monolithic_Kernel_Region(void);
+
+void Mpu_Set_Monolithic_User_Region(void);
+// All values must not be 0.
+void Mpu_Set_Loadable_Region(uint32_t *text_region_base,
+                             size_t text_region_size_field,
+                             uint32_t *data_region_base,
+                             size_t data_region_size_field,
+                             enum task_privilege privilege);
 
 #endif

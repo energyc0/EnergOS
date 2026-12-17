@@ -250,6 +250,10 @@ SECTIONS
   __user_slot1_text_end   = FLASH_USER1_BASE + FLASH_USER1_SIZE;
   __user_slot2_text_start = FLASH_USER2_BASE;
   __user_slot2_text_end   = FLASH_USER2_BASE + FLASH_USER2_SIZE;
+  __user_slot3_text_start = FLASH_SLOT3_BASE;
+  __user_slot3_text_end   = FLASH_SLOT3_BASE + FLASH_SLOT3_SIZE;
+  __user_slot4_text_start = FLASH_SLOT4_BASE;
+  __user_slot4_text_end   = FLASH_SLOT4_BASE + FLASH_SLOT4_SIZE;
 
   __user_slot0_ram_start = RAM_USER0_BASE;
   __user_slot0_ram_end   = RAM_USER0_BASE + RAM_USER0_SIZE;
@@ -262,6 +266,12 @@ SECTIONS
          "Static user RAM overlaps loadable slot RAM")
   ASSERT(RAM_USER2_BASE + RAM_USER2_SIZE == __user_ram_end,
          "Loadable slot RAM does not end at the end of RAM_USER")
+  ASSERT(__user_slot2_text_end == FLASH_KERNEL_BASE,
+         "Small loadable text slots do not end at FLASH_KERNEL")
+  ASSERT(__user_text_end == FLASH_SLOT3_BASE,
+         "Monolithic user text does not end at the first large loadable slot")
+  ASSERT(__user_slot4_text_end == FLASH_BASE + FLASH_SIZE,
+         "Large loadable text slots do not end at the end of flash")
 
   __periph_start      = ORIGIN(PERIPH);
   __periph_end        = ORIGIN(PERIPH) + LENGTH(PERIPH);

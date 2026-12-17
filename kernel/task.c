@@ -130,8 +130,9 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
 #else
 static void Init_Task(task_t *task, tid_t tid, const char *name,
                       void (*entry)(void *param), void *param,
-                      enum task_privilege privilege, size_t region_size_field,
-                      uint32_t *region_base) {
+                      enum task_privilege privilege, uint32_t *text_region_base,
+                      size_t text_region_size_field, uint32_t *data_region_base,
+                      size_t data_region_size_field) {
 #endif
   size_t task_idx = (size_t)(task - tasks);
   uint32_t *stack_slot = (privilege == T_KERNEL) ? kernel_tasks_stack[task_idx]
@@ -147,8 +148,11 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
 #else
   task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param,
                               privilege);
-  task->region_base = region_base;
-  task->region_size_field = region_size_field;
+
+  task->text_region_base = text_region_base;
+  task->text_region_size_field = text_region_size_field;
+  task->data_region_base = data_region_base;
+  task->data_region_size_field = data_region_size_field;
   task->guard_base = stack_slot;
 #endif
 
@@ -191,38 +195,39 @@ static tid_t Finish_Task_Create(task_t *task) {
 
 #ifdef USE_MPU
 tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
-                              void *param, uint32_t *region_base,
-                              size_t region_size_field,
-                              enum task_privilege privilege) {
+                              void *param, enum task_privilege privilege,
+                              uint32_t *text_region_base,
+                              size_t text_region_size_field,
+                              uint32_t *data_region_base,
+                              size_t data_region_size_field) {
   if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
     return 0;
 
-  // Either both are zero (default mapping) or both describe a region.
-  if ((region_base == 0) != (region_size_field == 0)) return 0;
+  // Each region is either absent (both fields zero) or fully described.
+  if ((text_region_base == 0) != (text_region_size_field == 0)) return 0;
+  if ((data_region_base == 0) != (data_region_size_field == 0)) return 0;
+
+  // A dedicated region for data and a dedicated region for text.
+  // They must be null or set together.
+  if ((data_region_base == 0) != (text_region_base == 0)) return 0;
 
   task_t *task = Alloc_Task();
   if (task == 0) return 0;
 
   Init_Task(task, task_start_id++, name, entry, param, privilege,
-            region_size_field, region_base);
+            text_region_base, text_region_size_field, data_region_base,
+            data_region_size_field);
   return Finish_Task_Create(task);
 }
 
+#endif
+
 tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
                   enum task_privilege privilege) {
-  // A child task inherits the executable region of its parent.
-  uint32_t *region_base = 0;
-  size_t region_size_field = 0;
-  if (current_task) {
-    region_base = current_task->region_base;
-    region_size_field = current_task->region_size_field;
-  }
-  return Task_Create_With_Region(name, entry, param, region_base,
-                                 region_size_field, privilege);
-}
+#ifdef USE_MPU
+  // Create a monolithic task.
+  return Task_Create_With_Region(name, entry, param, privilege, 0, 0, 0, 0);
 #else
-tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
-                  enum task_privilege privilege) {
   if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
     return 0;
 
@@ -231,8 +236,8 @@ tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
 
   Init_Task(task, task_start_id++, name, entry, param, privilege);
   return Finish_Task_Create(task);
-}
 #endif
+}
 
 void Kernel_Task_Sleep(uint32_t ticks) {
   if (ticks == 0) return;

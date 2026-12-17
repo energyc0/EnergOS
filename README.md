@@ -174,6 +174,40 @@ Check the build and source formatting with:
 The script builds the firmware, runs `run-clang-tidy`, and checks source
 formatting with `clang-format-22`.
 
+## MPU and memory layout
+
+The STM32F411RE port enables the MPU with `MPU_PRIVILEGED_DEFAULT`
+(`MPU_CTRL.PRIVDEFENA`). Privileged code (interrupt handlers and kernel tasks)
+can use the default Cortex-M4 memory map for addresses not covered by an
+enabled MPU region. Unprivileged user tasks can only access explicitly mapped
+regions. An enabled region always overrides the default map, including for
+privileged code.
+
+Static MPU regions:
+
+- 0 — boot area, 16 KiB at `0x08000000`;
+- 6 — shared public user API, 16 KiB at `0x08020000`.
+
+Per-task regions installed on every context switch:
+
+- 4 — task text: monolithic user image (128 KiB), kernel text, or a loadable
+  program's flash slot;
+- 5 — task data: static user RAM (top three 8 KiB subregions disabled),
+  kernel RAM, or a loadable program's data slot;
+- 7 — stack guard: 256 bytes, no access.
+
+Flash layout:
+
+- `0x08000000` — 16 KiB boot area;
+- `0x08004000..0x0800FFFF` — three 16 KiB loadable slots;
+- `0x08010000` — 64 KiB kernel;
+- `0x08020000` — 128 KiB monolithic user image;
+- `0x08040000..0x0807FFFF` — two 128 KiB loadable slots.
+
+User RAM is 64 KiB at `0x20010000`. Static user data and task stacks occupy
+the lower part; the top three 8 KiB subregions at `0x2001A000`, `0x2001C000`,
+and `0x2001E000` are reserved for loadable task data.
+
 ## Project structure
 
 - `kernel/` — OS core, task scheduler, synchronization, and system calls;

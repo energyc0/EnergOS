@@ -37,13 +37,16 @@ typedef struct task {
 #ifdef USE_MPU
   uint32_t *guard_base;
 
-  // Region base may be null, then configure to all user or kernel space.
-  // Else configure to the region_base base and region_size size.
+  // Region bases may be null, then configure to all user or kernel space.
+  // Else configure to text_region_base/text_region_size_field and
+  // data_region_base/data_region_size_field.
 
-  uint32_t *region_base;
-  // This value must be precomputed for faster context switching.
-  // Platform dependent computation used in changing regions faster.
-  size_t region_size_field;
+  uint32_t *text_region_base;
+  uint32_t *data_region_base;
+  // These values must be precomputed for faster context switching.
+  // Platform dependent computation used when changing regions.
+  size_t text_region_size_field;
+  size_t data_region_size_field;
 #endif
 
   // Public memebers of the task_t struct.
@@ -59,29 +62,16 @@ typedef struct task {
   tid_t tid;
 } task_t;
 
-// Kernel-only constructor. Unprivileged callers should use Create(), which
-// always creates a user task.
-// Creates task and returns its id
-// Valid tid is a value more than 0
-// Return 0 on error
-// param is passed unchanged; its storage must remain valid while the task uses
-// it.
 tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
                   enum task_privilege privilege);
 
 #ifdef USE_MPU
-// Kernel-only constructor for a task with a dedicated executable region.
-// region_size_field is the precomputed region size for the executable region
-// mapping. The region is not inherited from the current task. Pass
-// region_base = NULL and region_size_field = 0 to use the default kernel or
-// user text mapping.
-// Creates task and returns its id.
-// Valid tid is a value more than 0.
-// Return 0 on error.
 tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
-                              void *param, uint32_t *region_base,
-                              size_t region_size_field,
-                              enum task_privilege privilege);
+                              void *param, enum task_privilege privilege,
+                              uint32_t *text_region_base,
+                              size_t text_region_size_field,
+                              uint32_t *data_region_base,
+                              size_t data_region_size_field);
 #endif
 
 // Fault-only deletion. Marks the task as a zombie and queues it for the reaper,

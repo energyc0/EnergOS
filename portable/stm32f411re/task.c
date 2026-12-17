@@ -12,9 +12,6 @@
 
 extern void Zombie_Task(void);
 
-extern uint32_t __kernel_text_start;
-extern uint32_t __user_text_start;
-
 #define MPU_GUARD_RASR MPU_RASR_VALUE(MPU_RASR_SIZE, MPU_AP_NO_ACCESS, 1u)
 
 #ifndef USE_MPU
@@ -53,36 +50,20 @@ _Static_assert(1 << (MPU_RASR_SIZE + 1) == GUARD_REGION_SIZE,
 void pSet_Current_Task_Context(void) {
   task_t *task = Get_Current_Task();
   uint32_t control = 2u;  // Select PSP; privileged Thread mode is the default.
-  uint32_t region_base;
-  uint32_t region_rasr;
 
   if (task->privilege == T_USER) control |= 1u;  // drop privileges
 
-  // Configure the task executable region before dropping privileges.
-  if (task->region_base != 0) {
-    // A task-specific region (for example, a loaded executable).
-    region_base = (uint32_t)task->region_base;
-    region_rasr = MPU_RASR_VALUE(
-        task->region_size_field,
-        task->privilege == T_USER ? MPU_AP_PRIV_RO_URO : MPU_AP_PRIV_RO, 0u);
-    Mpu_Set_Region(MPU_REGION_TASK1, 0u, 0u);
+  // Configure the task executable and data regions before dropping privileges.
+  // if text_region_base != 0 then data_region_base != 0 and their sizes.
+  if (task->text_region_base != 0) {
+    Mpu_Set_Loadable_Region(
+        task->text_region_base, task->text_region_size_field,
+        task->data_region_base, task->data_region_size_field, task->privilege);
   } else if (task->privilege == T_KERNEL) {
-    // No dedicated region: map the whole kernel text area.
-    region_base = (uint32_t)&__kernel_text_start;
-    region_rasr = MPU_KERNEL_TEXT_RASR;
-    Mpu_Set_Region(MPU_REGION_TASK1, 0u, 0u);
+    Mpu_Set_Monolithic_Kernel_Region();
   } else {
-    // No dedicated region: map the whole user text area. It is split into
-    // two power-of-two regions because FLASH_USER is 384 KiB.
-    region_base = (uint32_t)&__user_text_start;
-    region_rasr = MPU_USER_TEXT_LOW_RASR;
-
-    Mpu_Set_Region(MPU_REGION_TASK1,
-                   (uint32_t)&__user_text_start + MPU_USER_TEXT_LOW_SIZE,
-                   MPU_USER_TEXT_HIGH_RASR);
+    Mpu_Set_Monolithic_User_Region();
   }
-
-  Mpu_Set_Region(MPU_REGION_TASK0, region_base, region_rasr);
 
   // The guard region is the dedicated no-access slot directly below the task
   // stack (see Init_Task()). Region 7 has the highest priority among the MPU

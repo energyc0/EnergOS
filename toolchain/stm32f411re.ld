@@ -216,6 +216,7 @@ SECTIONS
     . = ALIGN(4);
     __user_bss_end__ = .;
   } >RAM_USER
+
   /* User_heap_stack section, used to check that there is enough RAM left */
   /*._user_heap_stack :
   {
@@ -242,6 +243,25 @@ SECTIONS
   __user_load_text_end     = ORIGIN(FLASH_USER_LOAD) + LENGTH(FLASH_USER_LOAD);
   __user_ram_start    = ORIGIN(RAM_USER);
   __user_ram_end      = ORIGIN(RAM_USER) + LENGTH(RAM_USER);
+
+  __user_slot0_text_start = FLASH_USER0_BASE;
+  __user_slot0_text_end   = FLASH_USER0_BASE + FLASH_USER0_SIZE;
+  __user_slot1_text_start = FLASH_USER1_BASE;
+  __user_slot1_text_end   = FLASH_USER1_BASE + FLASH_USER1_SIZE;
+  __user_slot2_text_start = FLASH_USER2_BASE;
+  __user_slot2_text_end   = FLASH_USER2_BASE + FLASH_USER2_SIZE;
+
+  __user_slot0_ram_start = RAM_USER0_BASE;
+  __user_slot0_ram_end   = RAM_USER0_BASE + RAM_USER0_SIZE;
+  __user_slot1_ram_start = RAM_USER1_BASE;
+  __user_slot1_ram_end   = RAM_USER1_BASE + RAM_USER1_SIZE;
+  __user_slot2_ram_start = RAM_USER2_BASE;
+  __user_slot2_ram_end   = RAM_USER2_BASE + RAM_USER2_SIZE;
+
+  ASSERT(__user_bss_end__ <= RAM_USER0_BASE,
+         "Static user RAM overlaps loadable slot RAM")
+  ASSERT(RAM_USER2_BASE + RAM_USER2_SIZE == __user_ram_end,
+         "Loadable slot RAM does not end at the end of RAM_USER")
 
   __periph_start      = ORIGIN(PERIPH);
   __periph_end        = ORIGIN(PERIPH) + LENGTH(PERIPH);

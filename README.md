@@ -176,25 +176,33 @@ formatting with `clang-format-22`.
 
 ## MPU and memory layout
 
-The STM32F411RE port enables the MPU with `MPU_PRIVILEGED_DEFAULT`
-(`MPU_CTRL.PRIVDEFENA`). Privileged code (interrupt handlers and kernel tasks)
-can use the default Cortex-M4 memory map for addresses not covered by an
-enabled MPU region. Unprivileged user tasks can only access explicitly mapped
-regions. An enabled region always overrides the default map, including for
-privileged code.
+The STM32F411RE port enables the MPU with `HAL_MPU_Enable(MPU_HARDFAULT_NMI)`:
+`MPU_CTRL.PRIVDEFENA` is clear and `HFNMIENA` is set, so every access must be
+covered by an enabled MPU region, including privileged code and HardFault/NMI
+handlers. The Private Peripheral Bus at `0xE0000000` is not checked by the MPU,
+but priveleged tasks have access to the PPB (check documentation).
 
 Static MPU regions:
 
-- 0 — boot area, 16 KiB at `0x08000000`;
-- 6 — shared public user API, 16 KiB at `0x08020000`.
+- 0 — boot area, 16 KiB at `0x08000000`, privileged read-only;
+- 1 — kernel text, 64 KiB at `0x08010000`, privileged read-only;
+- 2 — kernel RAM, 64 KiB at `0x20000000`, privileged read/write, XN;
+- 3 — peripherals, 512 MiB at `0x40000000`, privileged read/write, XN;
+- 6 — shared public user API, 16 KiB at `0x08020000`, read-only, executable.
 
 Per-task regions installed on every context switch:
 
-- 4 — task text: monolithic user image (128 KiB), kernel text, or a loadable
-  program's flash slot;
-- 5 — task data: static user RAM (top three 8 KiB subregions disabled),
-  kernel RAM, or a loadable program's data slot;
+- 4 — task text: monolithic user image (128 KiB) or a loadable program's
+  flash slot; disabled for kernel tasks;
+- 5 — task data: static user RAM (top three 8 KiB subregions disabled) or a
+  loadable program's data slot; disabled for kernel tasks;
 - 7 — stack guard: 256 bytes, no access.
+
+Kernel tasks use only the static kernel regions and therefore do not see user
+RAM or loadable slots. When privileged code running in a kernel task must
+touch a static user object (initializing a user stack or detaching a user event
+in the reaper), region 5 temporarily maps static user RAM with privileged-only
+access and restores the previous mapping afterwards.
 
 Flash layout:
 

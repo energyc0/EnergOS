@@ -13,31 +13,26 @@
 
 #define UART_QUEUE_SIZE 256u
 
-__attribute__((
-    section(".user_data"))) static uint8_t tx_ring_storage[UART_QUEUE_SIZE];
-__attribute__((section(".user_data"))) static ring_buffer_t tx_ring;
-__attribute__((section(".user_data"))) static mutex_t tx_producer_mutex =
-    MUTEX_INIT();
-__attribute__((section(".user_data"))) static mutex_t tx_hardware_mutex =
-    MUTEX_INIT();
+static uint8_t tx_ring_storage[UART_QUEUE_SIZE];
+static ring_buffer_t tx_ring;
+static mutex_t tx_producer_mutex = MUTEX_INIT();
+static mutex_t tx_hardware_mutex = MUTEX_INIT();
 
-__attribute__((section(".user_text"))) static size_t Queue_Free(void) {
+static size_t Queue_Free(void) {
   return Ring_Buffer_Capacity(&tx_ring) - Ring_Buffer_Size(&tx_ring);
 }
 
-__attribute__((section(".user_text"))) static int Queue_Try_Write_Byte(
-    uint8_t byte) {
+static int Queue_Try_Write_Byte(uint8_t byte) {
   return Ring_Buffer_Write(&tx_ring, &byte, 1) == 1;
 }
 
 // Blocking variant for user-mode callers only. It must never run in handler
 // mode: the Yield() syscall would execute an SVC from inside the SVC handler.
-__attribute__((section(".user_text"))) static void Queue_Write_Byte(
-    uint8_t byte) {
+static void Queue_Write_Byte(uint8_t byte) {
   while (!Queue_Try_Write_Byte(byte)) Yield();
 }
 
-__attribute__((section(".user_text"))) static uint32_t Queue_Character(char c) {
+static uint32_t Queue_Character(char c) {
   if (c == '\r') return 0;
   if (c == '\n') Queue_Write_Byte('\r');
   Queue_Write_Byte((uint8_t)c);
@@ -46,7 +41,7 @@ __attribute__((section(".user_text"))) static uint32_t Queue_Character(char c) {
 
 // Non-blocking variant for kernel-mode callers (for example, the write
 // syscall). Returns 1 when the character was queued, 0 when the queue is full.
-__attribute__((section(".user_text"))) static int Queue_Try_Character(char c) {
+static int Queue_Try_Character(char c) {
   if (c == '\r') return 1;
 
   uint32_t required = c == '\n' ? 2u : 1u;
@@ -90,8 +85,7 @@ void Uart_Queue_Init(void) {
   kassert(Task_Create("UART_Queue", Uart_Queue_Task, 0, T_KERNEL) != 0);
 }
 
-__attribute__((section(".user_text"))) size_t
-Uart_Queue_Write_Buffer(const void* data, size_t len) {
+size_t Uart_Queue_Write_Buffer(const void* data, size_t len) {
   if ((data == 0 && len != 0) || len == 0) return 0;
 
   const uint8_t* bytes = data;
@@ -126,8 +120,7 @@ size_t Uart_Queue_Emergency_Write(const void* data, size_t len) {
   return pUART_Send_Emergency(UART_CHANNEL_USER, data, len);
 }
 
-__attribute__((section(".user_text"))) size_t
-Uart_Queue_Write(const char* str) {
+size_t Uart_Queue_Write(const char* str) {
   if (str == 0) return 0;
 
   size_t amount = 0;
@@ -139,7 +132,7 @@ Uart_Queue_Write(const char* str) {
   return amount;
 }
 
-__attribute__((section(".user_text"))) size_t Uart_Queue_Write_Char(char c) {
+size_t Uart_Queue_Write_Char(char c) {
   Mutex_Lock(&tx_producer_mutex);
   size_t amount = Queue_Character(c);
   Mutex_Unlock(&tx_producer_mutex);

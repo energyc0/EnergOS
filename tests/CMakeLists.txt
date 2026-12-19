@@ -103,6 +103,12 @@ add_qemu_test(sync_tests
     "${PROJECT_SOURCE_DIR}/portable/stm32f411re/task.c"
     hardware/stm32f411re/sync_startup.S
 )
+# The test linker script only defines the text-region symbols; MPU region
+# setup code also references the user RAM base, but the tests never enable the
+# MPU.
+target_link_options(sync_tests PRIVATE
+    "-Wl,--defsym=__user_ram_start=0x20010000"
+)
 
 add_qemu_test(user_syscall_tests
     user_syscall_tests.c

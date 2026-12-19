@@ -8,16 +8,21 @@
 #include "stm32f411xe.h"
 
 // MPU region numbers used by the STM32F411RE port.
-// Static regions: boot (0) and shared public user API (6). Per-task regions
-// are installed on every context switch: 4 = task text, 5 = task data and
-// 7 = stack guard. Regions 1..3 are unused.
+// Static regions (always mapped): boot (0), kernel text (1), kernel RAM (2),
+// peripherals (3) and the shared public user API (6). Per-task regions are
+// installed on every context switch: 4 = task text, 5 = task data and
+// 7 = stack guard.
 //
-// The MPU runs with HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT), so PRIVDEFENA is
-// set: privileged handlers and kernel tasks can use the default memory map
-// for addresses outside enabled regions, while unprivileged user tasks can
-// only access explicitly mapped regions. Enabled regions override the default
-// map for privileged code as well.
+// The MPU runs without PRIVDEFENA (HAL_MPU_Enable(MPU_HARDFAULT_NMI)). Every
+// access, privileged or unprivileged, must be covered by an enabled region;
+// the Private Peripheral Bus is not checked by the MPU. Kernel tasks therefore
+// see kernel text/RAM and peripherals, but not user RAM or loadable slots.
+// When a kernel task must touch a static user object, region 5 can be used as
+// a temporary privileged window (see pMpu_Open_User_RAM()).
 #define MPU_REGION_BOOT 0u
+#define MPU_REGION_KERNEL_TEXT 1u
+#define MPU_REGION_KERNEL_RAM 2u
+#define MPU_REGION_PERIPH 3u
 #define MPU_REGION_TASK_TEXT 4u
 #define MPU_REGION_TASK_DATA 5u
 #define MPU_REGION_SHARED 6u
@@ -35,6 +40,7 @@
 #define MPU_RASR_SIZE_16KB 13u
 #define MPU_RASR_SIZE_64KB 15u
 #define MPU_RASR_SIZE_128KB 16u
+#define MPU_RASR_SIZE_512MB 28u
 
 // Disable the top three 8 KiB subregions of the 64 KiB user RAM region.
 #define MPU_USER_RAM_SRD 0xE0u
@@ -53,11 +59,17 @@
   MPU_RASR_VALUE(MPU_RASR_SIZE_64KB, MPU_AP_PRIV_RO, 0u)
 #define MPU_KERNEL_RAM_RASR \
   MPU_RASR_VALUE(MPU_RASR_SIZE_64KB, MPU_AP_PRIV_RW, 1u)
+// Cover the whole 512 MiB peripheral space starting at 0x40000000.
+#define MPU_PERIPH_RASR MPU_RASR_VALUE(MPU_RASR_SIZE_512MB, MPU_AP_PRIV_RW, 1u)
 // The top three 8 KiB subregions stay unmapped so loadable executables get
 // isolated per-task data regions on top of RAM_USER.
 #define MPU_USER_RAM_RASR                                        \
   MPU_RASR_VALUE_SRD(MPU_RASR_SIZE_64KB, MPU_AP_FULL_ACCESS, 1u, \
                      MPU_USER_RAM_SRD)
+// Privileged-only temporary view of static user RAM for kernel tasks that
+// initialize user stacks or inspect user wait queues.
+#define MPU_USER_RAM_PRIV_RASR \
+  MPU_RASR_VALUE_SRD(MPU_RASR_SIZE_64KB, MPU_AP_PRIV_RW, 1u, MPU_USER_RAM_SRD)
 // Monolithic user programs occupy one 128 KiB flash region. The remaining
 // 256 KiB of the original user flash area is reserved for loadable slots.
 #define MPU_USER_TEXT_RASR \

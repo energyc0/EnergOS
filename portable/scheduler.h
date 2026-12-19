@@ -27,6 +27,17 @@ void pJump_Task(void);
 void pPend_Task_Switch(void);
 
 #ifdef USE_MPU
+// Temporary privileged view of static user RAM installed in the task data
+// region while privileged code running in a kernel task context touches user
+// objects. Use pMpu_Close_User_RAM() to restore the saved region state.
+typedef struct {
+  uint32_t base;
+  uint32_t size;
+} pMpu_Region_State_t;
+
+pMpu_Region_State_t pMpu_Open_User_RAM(void);
+void pMpu_Close_User_RAM(pMpu_Region_State_t state);
+
 // Convert size of the region into bitfield for MPU register.
 // So we do not have to compute it in the context switch function.
 uint32_t pMpu_Size_Field(size_t);

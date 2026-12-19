@@ -4,6 +4,7 @@
 
 #include "fd.h"
 #include "kassert.h"
+#include "portable/scheduler.h"
 #include "portable/uart.h"
 #include "sync.h"
 #include "task.h"
@@ -38,7 +39,15 @@ static void Reap_Task(task_t* task) {
 
   // A faulted task may be linked in an event wait queue. Detach it before its
   // slot is released.
+#ifdef USE_MPU
+  // User events live in static user RAM, which is not mapped while the kernel
+  // reaper task runs.
+  pMpu_Region_State_t user_ram = pMpu_Open_User_RAM();
   Event_Remove_Task(task);
+  pMpu_Close_User_RAM(user_ram);
+#else
+  Event_Remove_Task(task);
+#endif
 
   tid_t tid = task->tid;
   Fd_Release_Task(tid);

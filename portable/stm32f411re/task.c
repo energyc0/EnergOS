@@ -26,6 +26,13 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param, enum task_privilege privilege) {
 #endif
 
+#ifdef USE_MPU
+  // A monolithic user stack lives in static user RAM, which is not mapped
+  // while a kernel task or early boot code creates the task.
+  pMpu_Region_State_t user_ram = {0};
+  if (privilege == T_USER) user_ram = pMpu_Open_User_RAM();
+#endif
+
   // Create exception frame
   stack_top -= 8;
   stack_top[7] = 0x1000000;             // xPSR, enable Thumb mode, 24 bit = 1
@@ -40,6 +47,10 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
   stack_top[0] = (uint32_t)param;                     // R0
   *(--stack_top) = 0xFFFFFFFD;  // Return to Thread mode using this task's PSP.
   stack_top -= 8;               // Reserve space for R4-R11
+
+#ifdef USE_MPU
+  if (privilege == T_USER) pMpu_Close_User_RAM(user_ram);
+#endif
 
   return stack_top;
 }

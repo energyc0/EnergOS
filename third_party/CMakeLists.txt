@@ -34,6 +34,7 @@ target_link_libraries(LFS
 PRIVATE
     UTILITY
     HAL
+    MONOLITH_LINK_FLAGS
 )
 
 set(LFS_CONFIG_DIR ${CMAKE_CURRENT_LIST_DIR})

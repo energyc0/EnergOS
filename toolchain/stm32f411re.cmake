@@ -15,7 +15,6 @@ set(CMAKE_POSITION_INDEPENDENT_CODE OFF)
 set(TOOLCHAIN_DIR ${CMAKE_CURRENT_LIST_DIR})
 # Need to specify name for platform and architecture dependent directories
 set(PLATFORM stm32f411re)
-set(LINKER_SCRIPT ${TOOLCHAIN_DIR}/${PLATFORM}.ld)
 set(BAUDRATE 115200)
 set(MCU_DEVICE_FILE /dev/ttyACM0)
 set(OPENOCD_INTERFACE "interface/stlink.cfg")
@@ -40,8 +39,6 @@ set(COMPILE_FLAGS
 
 set(LINK_FLAGS
     ${ARCH_FLAGS}
-    -Wl,--gc-sections
-    -L${TOOLCHAIN_DIR}
 )
 
 string(JOIN " " COMPILE_FLAGS_STRING ${COMPILE_FLAGS})

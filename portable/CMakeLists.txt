@@ -1,1 +1,2 @@
 add_subdirectory(${PLATFORM})
+set(LINKER_SCRIPT "${LINKER_SCRIPT}" PARENT_SCOPE)

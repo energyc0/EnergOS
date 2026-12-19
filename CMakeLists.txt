@@ -6,9 +6,6 @@ message(STATUS "Platform: ${PLATFORM}")
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "Compiler: ${CMAKE_C_COMPILER}")
 message(STATUS "System processor: ${CMAKE_SYSTEM_PROCESSOR}")
-message(STATUS "Linker script: ${LINKER_SCRIPT}")
-message(STATUS "Start executable: ${START_EXECUTABLE}")
-message(STATUS "Start privilege: ${START_PRIVILEGE}")
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
@@ -28,10 +25,6 @@ if(NOT EXISTS ${CMAKE_TOOLCHAIN_FILE})
     message(FATAL_ERROR "Toolchain file not found.")
 else()
     message(STATUS "Toolchain file ${CMAKE_TOOLCHAIN_FILE} was found.")
-endif()
-
-if(NOT LINKER_SCRIPT)
-    message(FATAL_ERROR "Linker script file not found.")
 endif()
 
 if(NOT PLATFORM)
@@ -74,7 +67,7 @@ set(APPS_DIR ${PROJECT_SOURCE_DIR}/apps)
 set(UTIL_DIR ${PROJECT_SOURCE_DIR}/util)
 set(TOOLCHAIN_DIR ${PROJECT_SOURCE_DIR}/toolchain)
 set(TESTS_DIR ${PROJECT_SOURCE_DIR}/tests)
-set(LINKER_SCRIPT ${TOOLCHAIN_DIR}/${PLATFORM}.ld)
+set(ENERGOS_GENERATED_DIR ${CMAKE_BINARY_DIR}/generated)
 
 add_library(PLATFORM_CONFIG INTERFACE)
 
@@ -93,9 +86,21 @@ INTERFACE
     ${THIRD_PARTY_DIR}/LittleFS
 )
 
+add_library(MONOLITH_LINK_FLAGS INTERFACE)
+target_link_options(MONOLITH_LINK_FLAGS INTERFACE
+    -Wl,--gc-sections
+)
+
 add_subdirectory(${THIRD_PARTY_DIR})
 add_subdirectory(${UTIL_DIR})
 add_subdirectory(${PORT_DIR})
+# PORT_DIR must set LINKER_SCRIPT
+if(NOT LINKER_SCRIPT)
+    message(FATAL_ERROR "Linker script file not found.")
+else()
+    message(STATUS "Linker script is found: ${LINKER_SCRIPT}")
+endif()
+
 add_subdirectory(${MIDDLEWARE_DIR})
 add_subdirectory(${USER_DIR})
 add_subdirectory(${APPS_DIR})

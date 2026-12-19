@@ -1,4 +1,18 @@
-message(STATUS "Current linker script directory: ${CMAKE_CURRENT_LIST_DIR}")
+include(${CMAKE_CURRENT_LIST_DIR}/memory_map.cmake)
+
+if(NOT ENERGOS_GENERATED_DIR)
+    set(ENERGOS_GENERATED_DIR ${CMAKE_BINARY_DIR}/generated)
+endif()
+file(MAKE_DIRECTORY ${ENERGOS_GENERATED_DIR})
+
+set(LINKER_SCRIPT_TEMPLATE ${CMAKE_CURRENT_LIST_DIR}/${PLATFORM}.ld)
+set(LINKER_SCRIPT ${ENERGOS_GENERATED_DIR}/${PLATFORM}.ld)
+configure_file(${LINKER_SCRIPT_TEMPLATE} ${LINKER_SCRIPT} @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${LINKER_SCRIPT_TEMPLATE}
+    ${CMAKE_CURRENT_LIST_DIR}/memory_map.cmake
+)
+set(LINKER_SCRIPT "${LINKER_SCRIPT}" PARENT_SCOPE)
 
 add_library(PORT_LIB
     context_switch.S
@@ -63,6 +77,7 @@ PRIVATE
     PLATFORM_CONFIG
     THIRD_PARTY_HEADERS
     UTILITY
+    MONOLITH_LINK_FLAGS
 )
 
 add_custom_target(debug_server
@@ -71,3 +86,5 @@ add_custom_target(debug_server
         -f ${OPENOCD_INTERFACE}
         -f ${OPENOCD_TARGET}
 )
+
+

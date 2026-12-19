@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 status=0
 
-if cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_TOOLCHAIN_FILE=toolchain/cortex-m4.cmake --fresh;
+if cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_TOOLCHAIN_FILE=toolchain/stm32f411re.cmake --fresh;
 then
     echo "Configured CMake project successfully."
     if cmake --build build; then

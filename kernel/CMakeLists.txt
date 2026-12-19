@@ -30,6 +30,7 @@ PRIVATE
     MIDDLEWARE
     USER
     PORT_LIB
+    MONOLITH_LINK_FLAGS
 )
 
 add_custom_command(

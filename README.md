@@ -33,12 +33,12 @@ git submodule update --init --recursive
 
 ## Building the firmware
 
-Use [toolchain/cortex-m4.cmake](toolchain/cortex-m4.cmake) for the built-in STM32F411RE profile:
+Use [toolchain/stm32f411re.cmake](toolchain/stm32f411re.cmake) for the built-in STM32F411RE profile:
 
 ```sh
 cmake -B build \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-  -DCMAKE_TOOLCHAIN_FILE=toolchain/cortex-m4.cmake
+  -DCMAKE_TOOLCHAIN_FILE=toolchain/stm32f411re.cmake
 cmake --build build
 ```
 
@@ -54,7 +54,7 @@ To build with debug symbols, specify the build type:
 cmake -B build \
   -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-  -DCMAKE_TOOLCHAIN_FILE=toolchain/cortex-m4.cmake
+  -DCMAKE_TOOLCHAIN_FILE=toolchain/stm32f411re.cmake
 cmake --build build
 ```
 
@@ -156,7 +156,7 @@ Configure a separate build with tests enabled:
 ```sh
 cmake -B build \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-  -DCMAKE_TOOLCHAIN_FILE=toolchain/cortex-m4.cmake \
+  -DCMAKE_TOOLCHAIN_FILE=toolchain/stm32f411re.cmake \
   -DBUILD_TESTING=ON
 cmake --build build
 ctest --test-dir build/tests --output-on-failure

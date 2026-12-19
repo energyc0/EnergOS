@@ -8,4 +8,5 @@ add_library(APPS
 target_link_libraries(APPS
 PRIVATE
     USER
+    MONOLITH_LINK_FLAGS
 )

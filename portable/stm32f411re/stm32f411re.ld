@@ -1,4 +1,4 @@
-INCLUDE stm32f411re_memory_map.ld
+/* Platform memory map values are configured from memory_map.cmake. */
 
 /* Entry Point */
 ENTRY(Reset_Handler)
@@ -6,16 +6,16 @@ ENTRY(Reset_Handler)
 /* Specify the memory areas */
 MEMORY
 {
-  FLASH_BOOT (rx) : ORIGIN = FLASH_BOOT_BASE, LENGTH = FLASH_BOOT_SIZE
-  FLASH_KERNEL (rx) : ORIGIN = FLASH_KERNEL_BASE, LENGTH = FLASH_KERNEL_SIZE
-  FLASH_USER_LOAD (rx) : ORIGIN = FLASH_USER_LOAD_BASE, LENGTH = FLASH_USER_LOAD_SIZE
-  FLASH_USER (rx) : ORIGIN = FLASH_USER_BASE, LENGTH = FLASH_USER_SIZE
+  FLASH_BOOT (rx) : ORIGIN = @ENERGOS_FLASH_BOOT_BASE@, LENGTH = @ENERGOS_FLASH_BOOT_SIZE@
+  FLASH_KERNEL (rx) : ORIGIN = @ENERGOS_FLASH_KERNEL_BASE@, LENGTH = @ENERGOS_FLASH_KERNEL_SIZE@
+  FLASH_USER_LOAD (rx) : ORIGIN = @ENERGOS_USER0_FLASH_BASE@, LENGTH = @ENERGOS_FLASH_USER_LOAD_SIZE@
+  FLASH_USER (rx) : ORIGIN = @ENERGOS_USER3_FLASH_BASE@, LENGTH = @ENERGOS_USER3_FLASH_SIZE@
 
-  RAM_KERNEL (rw) : ORIGIN = SRAM_KERNEL_BASE, LENGTH = SRAM_KERNEL_SIZE
-  RAM_USER (rw) : ORIGIN = SRAM_USER_BASE, LENGTH = SRAM_USER_SIZE
+  RAM_KERNEL (rw) : ORIGIN = @ENERGOS_SRAM_BASE@, LENGTH = @ENERGOS_SRAM_KERNEL_SIZE@
+  RAM_USER (rw) : ORIGIN = @ENERGOS_SRAM_USER_BASE@, LENGTH = @ENERGOS_SRAM_USER_SIZE@
 
-  PERIPH (rw)    : ORIGIN = PERIPH_BASE, LENGTH = PERIPH_SIZE
-  PRIV_PERIPH (rw) : ORIGIN = PRIV_PERIPH_BASE, LENGTH = PRIV_PERIPH_SIZE
+  PERIPH (rw)    : ORIGIN = @ENERGOS_PERIPH_BASE@, LENGTH = @ENERGOS_PERIPH_SIZE@
+  PRIV_PERIPH (rw) : ORIGIN = @ENERGOS_PRIV_PERIPH_BASE@, LENGTH = @ENERGOS_PRIV_PERIPH_SIZE@
 }
 
 /* Highest address of the user mode stack */
@@ -244,33 +244,33 @@ SECTIONS
   __user_ram_start    = ORIGIN(RAM_USER);
   __user_ram_end      = ORIGIN(RAM_USER) + LENGTH(RAM_USER);
 
-  __user_slot0_text_start = FLASH_USER0_BASE;
-  __user_slot0_text_end   = FLASH_USER0_BASE + FLASH_USER0_SIZE;
-  __user_slot1_text_start = FLASH_USER1_BASE;
-  __user_slot1_text_end   = FLASH_USER1_BASE + FLASH_USER1_SIZE;
-  __user_slot2_text_start = FLASH_USER2_BASE;
-  __user_slot2_text_end   = FLASH_USER2_BASE + FLASH_USER2_SIZE;
-  __user_slot3_text_start = FLASH_SLOT3_BASE;
-  __user_slot3_text_end   = FLASH_SLOT3_BASE + FLASH_SLOT3_SIZE;
-  __user_slot4_text_start = FLASH_SLOT4_BASE;
-  __user_slot4_text_end   = FLASH_SLOT4_BASE + FLASH_SLOT4_SIZE;
+  __user_slot0_text_start = @ENERGOS_USER0_FLASH_BASE@;
+  __user_slot0_text_end   = @ENERGOS_USER0_FLASH_BASE@ + @ENERGOS_USER0_FLASH_SIZE@;
+  __user_slot1_text_start = @ENERGOS_USER1_FLASH_BASE@;
+  __user_slot1_text_end   = @ENERGOS_USER1_FLASH_BASE@ + @ENERGOS_USER1_FLASH_SIZE@;
+  __user_slot2_text_start = @ENERGOS_USER2_FLASH_BASE@;
+  __user_slot2_text_end   = @ENERGOS_USER2_FLASH_BASE@ + @ENERGOS_USER2_FLASH_SIZE@;
+  __user_slot3_text_start = @ENERGOS_SLOT3_FLASH_BASE@;
+  __user_slot3_text_end   = @ENERGOS_SLOT3_FLASH_BASE@ + @ENERGOS_SLOT3_FLASH_SIZE@;
+  __user_slot4_text_start = @ENERGOS_SLOT4_FLASH_BASE@;
+  __user_slot4_text_end   = @ENERGOS_SLOT4_FLASH_BASE@ + @ENERGOS_SLOT4_FLASH_SIZE@;
 
-  __user_slot0_ram_start = RAM_USER0_BASE;
-  __user_slot0_ram_end   = RAM_USER0_BASE + RAM_USER0_SIZE;
-  __user_slot1_ram_start = RAM_USER1_BASE;
-  __user_slot1_ram_end   = RAM_USER1_BASE + RAM_USER1_SIZE;
-  __user_slot2_ram_start = RAM_USER2_BASE;
-  __user_slot2_ram_end   = RAM_USER2_BASE + RAM_USER2_SIZE;
+  __user_slot0_ram_start = @ENERGOS_USER0_RAM_BASE@;
+  __user_slot0_ram_end   = @ENERGOS_USER0_RAM_BASE@ + @ENERGOS_USER0_RAM_SIZE@;
+  __user_slot1_ram_start = @ENERGOS_USER1_RAM_BASE@;
+  __user_slot1_ram_end   = @ENERGOS_USER1_RAM_BASE@ + @ENERGOS_USER1_RAM_SIZE@;
+  __user_slot2_ram_start = @ENERGOS_USER2_RAM_BASE@;
+  __user_slot2_ram_end   = @ENERGOS_USER2_RAM_BASE@ + @ENERGOS_USER2_RAM_SIZE@;
 
-  ASSERT(__user_bss_end__ <= RAM_USER0_BASE,
+  ASSERT(__user_bss_end__ <= @ENERGOS_USER0_RAM_BASE@,
          "Static user RAM overlaps loadable slot RAM")
-  ASSERT(RAM_USER2_BASE + RAM_USER2_SIZE == __user_ram_end,
+  ASSERT(@ENERGOS_USER2_RAM_BASE@ + @ENERGOS_USER2_RAM_SIZE@ == __user_ram_end,
          "Loadable slot RAM does not end at the end of RAM_USER")
-  ASSERT(__user_slot2_text_end == FLASH_KERNEL_BASE,
+  ASSERT(__user_slot2_text_end == @ENERGOS_FLASH_KERNEL_BASE@,
          "Small loadable text slots do not end at FLASH_KERNEL")
-  ASSERT(__user_text_end == FLASH_SLOT3_BASE,
+  ASSERT(__user_text_end == @ENERGOS_SLOT3_FLASH_BASE@,
          "Monolithic user text does not end at the first large loadable slot")
-  ASSERT(__user_slot4_text_end == FLASH_BASE + FLASH_SIZE,
+  ASSERT(__user_slot4_text_end == @ENERGOS_FLASH_BASE@ + @ENERGOS_FLASH_SIZE@,
          "Large loadable text slots do not end at the end of flash")
 
   __periph_start      = ORIGIN(PERIPH);

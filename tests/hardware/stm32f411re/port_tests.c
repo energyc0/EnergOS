@@ -26,7 +26,8 @@ static void Test_Task_Stack_Frame(void) {
   uint32_t task_stack[32];
   uint32_t argument = 0x12345678;
   uint32_t *stack_top = &task_stack[31];
-  uint32_t *saved_sp = pTask_Stack_Init(stack_top, Test_Entry, &argument, T_USER);
+  uint32_t *saved_sp =
+      pTask_Stack_Init(stack_top, Test_Entry, &argument, T_USER);
   uint32_t *exception_frame = saved_sp + 9;
 
   TEST_CHECK(saved_sp == &task_stack[14]);
@@ -107,5 +108,5 @@ int main(void) {
   Test_Task_Stack_Frame();
   Test_Irq_Save_Restore();
   Test_Task_Privilege_Control();
-  TEST_PASS("Cortex-M4 port tests passed");
+  TEST_PASS("stm32f411re port tests passed");
 }

@@ -36,6 +36,8 @@ static task_t simulated_mutex_waiter = {.tid = 1000};
 
 void Exit(void) { TEST_EXIT(2); }
 
+void Fd_Release_Task(tid_t tid) { (void)tid; }
+
 void SVC_Handler_C(uint32_t *stack_frame) { (void)stack_frame; }
 
 uint32_t pIRQ_Save(void) {

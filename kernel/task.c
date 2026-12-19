@@ -369,6 +369,8 @@ int Is_Owner_Gone(tid_t tid) {
 }
 
 void Kernel_Exit() {
+  tid_t tid = Get_Current_Tid();
+  if (tid != 0) Fd_Release_Task(tid);
   Task_Free(Get_Current_Task());
   pPend_Task_Switch();
 }

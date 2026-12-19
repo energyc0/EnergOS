@@ -25,6 +25,7 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
 // The tests exercise the scheduler, not the reaper.
 void Reaper_Task_Init(void) {}
 void Reaper_Task_Enqueue(task_t *task) { (void)task; }
+void Fd_Release_Task(tid_t tid) { (void)tid; }
 
 int main(void) {
   int parameter = 42;

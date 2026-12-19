@@ -28,6 +28,9 @@
 // Maximum number of file descriptors globally
 #define FD_NUM 16
 
+// Maximum number of resources owned at once
+#define RM_MAX_RESOURCES 16
+
 #define LFS_OPEN_FILE_BUF_SIZE 512
 
 // With null-terminator

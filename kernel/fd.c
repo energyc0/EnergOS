@@ -1,13 +1,15 @@
-#include "fd.h"
+#include "kernel/fd.h"
 
 #include <stdint.h>
 
 #include "kassert.h"
+#include "resource_manager.h"
 #include "task.h"
 #include "typedefs.h"
 #include "uart_queue.h"
 #include "kernel_config.h"
 #include "fs.h"
+#include "portable/rm_gpio_port.h"
 #include "portable/uart.h"
 #include "sync.h"
 #include "util/util.h"
@@ -71,10 +73,40 @@ static const struct fd_ops file_ops = {
     .write = File_Write,
 };
 
+static size_t RM_GPIO_FD_Read(void* context, void* buf, size_t len) {
+  if (buf == 0 || len != 1u) return (size_t)EOS_ERR_INVALID_ARGUMENT;
+
+  int32_t level = pRM_GPIO_Read((rm_resource_id_t)(uintptr_t)context);
+  if (level < 0) return (size_t)level;
+
+  *(uint8_t*)buf = (uint8_t)level;
+  return 1;
+}
+
+static size_t RM_GPIO_FD_Write(void* context, const void* buf, size_t len) {
+  if (buf == 0 || len != 1u) return (size_t)EOS_ERR_INVALID_ARGUMENT;
+
+  uint8_t level = *(const uint8_t*)buf;
+  eos_err_code_t result =
+      pRM_GPIO_Write((rm_resource_id_t)(uintptr_t)context, level);
+  return result == EOS_ERR_OK ? 1u : (size_t)result;
+}
+
+static void RmGpio_Close(void* context) {
+  Kernel_RM_Close_Resource((rm_resource_id_t)(uintptr_t)context);
+}
+
+static const struct fd_ops rm_gpio_ops = {
+    .read = RM_GPIO_FD_Read,
+    .write = RM_GPIO_FD_Write,
+    .close = RmGpio_Close,
+};
+
 static const struct fd_ops* fd_type_ops[] = {
     [FD_TYPE_UART_QUEUE] = &uart_que_ops,
     [FD_TYPE_UART_DIRECT] = &uart_dir_ops,
     [FD_TYPE_FILE] = &file_ops,
+    [FD_TYPE_RM_GPIO] = &rm_gpio_ops,
 };
 
 eos_err_code_t Init_Fd_Table(void) {
@@ -159,14 +191,20 @@ eos_err_code_t Free_Fd(int fd) {
   if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return EOS_ERR_BUSY;
 
   struct fd_entry* ent = &global_fds[fd];
+  const struct fd_ops* close_ops = 0;
+  void* close_context = 0;
   eos_err_code_t result = EOS_ERR_BAD_FD;
   if (Is_Used_Fd(ent) &&
       (ent->owner_tid == task->tid || (ent->flags & FDFL_GLOBAL))) {
-    ent->flags = (ent->flags & ~FDFL_USED);
+    close_ops = ent->ops;
+    close_context = ent->context;
+    *ent = (struct fd_entry){0};
     result = EOS_ERR_OK;
   }
 
   Kernel_Mutex_Unlock(&fd_table_mutex);
+  if (result == EOS_ERR_OK && close_ops != 0 && close_ops->close != 0)
+    close_ops->close(close_context);
   return result;
 }
 
@@ -183,6 +221,7 @@ void Fd_Release_Task(tid_t tid) {
     }
     if (ent->type == FD_TYPE_FILE && ent->context != 0)
       FS_Close((struct fs_file*)ent->context);
+    if (ent->ops != 0 && ent->ops->close != 0) ent->ops->close(ent->context);
     *ent = (struct fd_entry){0};
   }
 
@@ -192,6 +231,18 @@ void Fd_Release_Task(tid_t tid) {
 void* Get_Context_Fd(int fd) {
   struct fd_entry* ent = Get_Fd(fd, 0);
   return ent == 0 ? 0 : ent->context;
+}
+
+eos_err_code_t Get_Fd_Context(int fd, enum fd_type type, fd_entry_flags access,
+                              void** context) {
+  if (context == 0) return EOS_ERR_INVALID_ARGUMENT;
+  if (Get_Current_Task() == 0) return EOS_ERR_FAULT;
+
+  struct fd_entry* ent = Get_Fd(fd, access);
+  if (ent == 0 || ent->type != type) return EOS_ERR_BAD_HANDLE;
+
+  *context = ent->context;
+  return EOS_ERR_OK;
 }
 
 enum fd_type Get_Type_Fd(int fd) {

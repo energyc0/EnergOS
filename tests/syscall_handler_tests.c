@@ -2,11 +2,13 @@
 
 #include "fs.h"
 #include "kernel/fd.h"
+#include "kernel/resource_manager.h"
 #include "kernel/syscall_defs.h"
 #include "kernel/sync.h"
 #include "kernel/task.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
+#include "portable/rm_gpio.h"
 #include "test_support.h"
 
 #define USER_RAM_SIZE 128u
@@ -56,6 +58,15 @@ static int captured_fd;
 static void *captured_buffer;
 static const void *captured_const_buffer;
 static size_t captured_length;
+static rm_resource_id_t captured_rm_id;
+static uint32_t captured_rm_access;
+static rm_handle_t captured_rm_handle;
+static rm_gpio_mode_t captured_rm_mode;
+static rm_gpio_pull_t captured_rm_pull;
+static rm_gpio_speed_t captured_rm_speed;
+static uint32_t rm_acquire_calls;
+static uint32_t rm_release_calls;
+static uint32_t rm_configure_calls;
 
 mutex_t tasks_mutex = MUTEX_INIT();
 
@@ -210,6 +221,30 @@ off_t FS_Seek(struct fs_file *file, off_t offset, enum seek_mode whence) {
   (void)offset;
   (void)whence;
   return 0;
+}
+
+rm_handle_t Kernel_RM_Acquire(rm_resource_id_t id, uint32_t access) {
+  captured_rm_id = id;
+  captured_rm_access = access;
+  rm_acquire_calls++;
+  return 9;
+}
+
+eos_err_code_t Kernel_RM_Release(rm_handle_t handle) {
+  captured_rm_handle = handle;
+  rm_release_calls++;
+  return EOS_ERR_OK;
+}
+
+eos_err_code_t Kernel_RM_GPIO_Configure(rm_handle_t handle, rm_gpio_mode_t mode,
+                                        rm_gpio_pull_t pull,
+                                        rm_gpio_speed_t speed) {
+  captured_rm_handle = handle;
+  captured_rm_mode = mode;
+  captured_rm_pull = pull;
+  captured_rm_speed = speed;
+  rm_configure_calls++;
+  return EOS_ERR_OK;
 }
 
 void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
@@ -406,6 +441,28 @@ static void Test_Event_Syscalls(void) {
              event_clear_calls == clear_calls_before + 1);
 }
 
+static void Test_Resource_Manager_Syscalls(void) {
+  uint32_t result;
+
+  Syscall_Handler(SYSCALL_RM_ACQUIRE, RM_GPIO_LED0,
+                  RM_ACCESS_READ | RM_ACCESS_WRITE, 0, 0, &result);
+  TEST_CHECK(result == 9 && captured_rm_id == RM_GPIO_LED0 &&
+             captured_rm_access == (RM_ACCESS_READ | RM_ACCESS_WRITE));
+  TEST_CHECK(rm_acquire_calls == 1);
+
+  Syscall_Handler(SYSCALL_RM_RELEASE, 9, 0, 0, 0, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK && captured_rm_handle == 9);
+  TEST_CHECK(rm_release_calls == 1);
+
+  Syscall_Handler(SYSCALL_RM_GPIO_CONFIGURE, 9, RM_GPIO_OUTPUT_PUSH_PULL,
+                  RM_GPIO_PULL_UP, RM_GPIO_SPEED_HIGH, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_OK && captured_rm_handle == 9);
+  TEST_CHECK(captured_rm_mode == RM_GPIO_OUTPUT_PUSH_PULL &&
+             captured_rm_pull == RM_GPIO_PULL_UP &&
+             captured_rm_speed == RM_GPIO_SPEED_HIGH);
+  TEST_CHECK(rm_configure_calls == 1);
+}
+
 static void Test_Sleep_Syscall(void) {
   uint32_t calls_before = task_sleep_calls;
   uint32_t result;
@@ -421,6 +478,7 @@ int main(void) {
   Test_Read_Write_Ranges();
   Test_Synchronization_Pointer_Range();
   Test_Event_Syscalls();
+  Test_Resource_Manager_Syscalls();
   Test_Sleep_Syscall();
   TEST_PASS("syscall handler tests passed");
 }

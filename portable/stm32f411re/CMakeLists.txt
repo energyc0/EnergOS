@@ -17,6 +17,7 @@ set(LINKER_SCRIPT "${LINKER_SCRIPT}" PARENT_SCOPE)
 add_library(PORT_LIB
     context_switch.S
     irq.c
+    rm_gpio.c
     startup.c
     task.c
     timer.c

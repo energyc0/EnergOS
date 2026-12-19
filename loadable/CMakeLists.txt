@@ -37,6 +37,7 @@ add_compile_options(
     -fno-pie
     -ffreestanding
 )
+
 add_link_options(-nostdlib)
 
 add_subdirectory(sdk)

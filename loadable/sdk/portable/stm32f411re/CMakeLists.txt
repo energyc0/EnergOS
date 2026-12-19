@@ -15,7 +15,7 @@ foreach(SLOT_NAME IN LISTS ENERGOS_LOADABLE_SLOTS)
         ${CMAKE_CURRENT_BINARY_DIR}/${SLOT_NAME}_linker.ld)
 
     configure_file(
-        ${CMAKE_CURRENT_LIST_DIR}/stm32f411re.ld.in
+        ${CMAKE_CURRENT_LIST_DIR}/stm32f411re.ld
         ${SLOT_LINKER_SCRIPT}
         @ONLY
     )

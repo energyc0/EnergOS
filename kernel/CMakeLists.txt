@@ -8,6 +8,7 @@ add_executable(${FIRMWARE_NAME}.elf
     sync.c
     critical.c
     fd.c
+    resource_manager.c
 )
 
 # use "-Wl,--orphan-handling=warn" to warn about orphan sections,

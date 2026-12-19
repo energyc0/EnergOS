@@ -20,7 +20,8 @@ enum fd_type {
           // characters as '\n' are translated into \r\n.
   FD_TYPE_UART_DIRECT = 2,  // Messages are sent directly to uart, all special
                             // characters as '\n' are not translated into \r\n.
-  FD_TYPE_FILE = 3
+  FD_TYPE_FILE = 3,
+  FD_TYPE_RM_GPIO = 4
 };
 
 typedef uint32_t fd_entry_flags;
@@ -34,6 +35,7 @@ typedef uint32_t fd_entry_flags;
 struct fd_ops {
   size_t (*read)(void* context, void* buf, size_t len);
   size_t (*write)(void* context, const void* buf, size_t len);
+  void (*close)(void* context);
 };
 
 // Initialize the reserved standard descriptors shared by all tasks.
@@ -62,6 +64,11 @@ void Fd_Release_Task(tid_t tid);
 // Get assigned context of the given file descriptor.
 // Return NULL on invalid file descriptor.
 void* Get_Context_Fd(int fd);
+
+// Get context of a descriptor with a required type and access flags.
+// The caller must own the descriptor or it must be global.
+eos_err_code_t Get_Fd_Context(int fd, enum fd_type type, fd_entry_flags access,
+                              void** context);
 
 // Get type of the given fd, return 0 on invalid file descriptor.
 enum fd_type Get_Type_Fd(int fd);

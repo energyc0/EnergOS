@@ -1,6 +1,8 @@
 #include <stdint.h>
 
 #include "kernel/syscall_defs.h"
+#include "portable/resource_manager.h"
+#include "portable/rm_gpio.h"
 #include "test_support.h"
 #include "user/sync.h"
 #include "user/syscall.h"
@@ -11,6 +13,8 @@ static uint32_t result;
 static uint32_t wait_results[3];
 static uint32_t wait_result_count;
 static uint32_t wait_result_index;
+static uint8_t captured_write_byte;
+static uint8_t next_read_byte;
 
 uint32_t pSystem_Call(uint32_t sysnum) {
   captured_syscall = sysnum;
@@ -38,6 +42,20 @@ uint32_t pSystem_Call_Arg3(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
   captured_args[0] = arg0;
   captured_args[1] = arg1;
   captured_args[2] = arg2;
+  if (sysnum == SYSCALL_WRITE && arg1 != 0 && arg2 == 1u)
+    captured_write_byte = *(const uint8_t *)(uintptr_t)arg1;
+  if (sysnum == SYSCALL_READ && arg1 != 0 && arg2 == 1u)
+    *(uint8_t *)(uintptr_t)arg1 = next_read_byte;
+  return result;
+}
+
+uint32_t pSystem_Call_Arg4(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
+                           uint32_t arg2, uint32_t arg3) {
+  captured_syscall = sysnum;
+  captured_args[0] = arg0;
+  captured_args[1] = arg1;
+  captured_args[2] = arg2;
+  captured_args[3] = arg3;
   return result;
 }
 
@@ -139,10 +157,52 @@ static void Test_Event_Calls(void) {
   TEST_CHECK(captured_args[2] == (uint32_t)(uintptr_t)&previous_mask);
 }
 
+static void Test_Resource_Manager_Calls(void) {
+  result = 7;
+  TEST_CHECK(RM_Acquire(RM_GPIO_LED0, RM_ACCESS_READ | RM_ACCESS_WRITE) == 7);
+  TEST_CHECK(captured_syscall == SYSCALL_RM_ACQUIRE);
+  TEST_CHECK(captured_args[0] == RM_GPIO_LED0 &&
+             captured_args[1] == (RM_ACCESS_READ | RM_ACCESS_WRITE));
+
+  result = (uint32_t)(int32_t)EOS_ERR_OK;
+  TEST_CHECK(RM_Release(7) == EOS_ERR_OK);
+  TEST_CHECK(captured_syscall == SYSCALL_RM_RELEASE);
+  TEST_CHECK(captured_args[0] == 7);
+
+  TEST_CHECK(RM_GPIO_Configure(7, RM_GPIO_OUTPUT_PUSH_PULL, RM_GPIO_PULL_UP,
+                               RM_GPIO_SPEED_HIGH) == EOS_ERR_OK);
+  TEST_CHECK(captured_syscall == SYSCALL_RM_GPIO_CONFIGURE);
+  TEST_CHECK(captured_args[0] == 7);
+  TEST_CHECK(captured_args[1] == RM_GPIO_OUTPUT_PUSH_PULL);
+  TEST_CHECK(captured_args[2] == RM_GPIO_PULL_UP);
+  TEST_CHECK(captured_args[3] == RM_GPIO_SPEED_HIGH);
+
+  result = 1;
+  TEST_CHECK(RM_GPIO_Write(7, 1) == EOS_ERR_OK);
+  TEST_CHECK(captured_syscall == SYSCALL_WRITE);
+  TEST_CHECK(captured_args[0] == 7 && captured_args[2] == 1);
+  TEST_CHECK(captured_write_byte == 1);
+
+  next_read_byte = 1;
+  TEST_CHECK(RM_GPIO_Read(7) == 1);
+  TEST_CHECK(captured_syscall == SYSCALL_READ);
+  TEST_CHECK(captured_args[0] == 7 && captured_args[2] == 1);
+
+  next_read_byte = 0;
+  TEST_CHECK(RM_GPIO_Read(7) == 0);
+
+  TEST_CHECK(RM_GPIO_Write(7, 2) == EOS_ERR_INVALID_ARGUMENT);
+
+  result = (uint32_t)(int32_t)EOS_ERR_BAD_HANDLE;
+  TEST_CHECK(RM_GPIO_Write(7, 1) == EOS_ERR_BAD_HANDLE);
+  TEST_CHECK(RM_GPIO_Read(7) == EOS_ERR_BAD_HANDLE);
+}
+
 int main(void) {
   Test_Simple_Calls();
   Test_Argument_Calls();
   Test_Wait_Results();
   Test_Event_Calls();
+  Test_Resource_Manager_Calls();
   TEST_PASS("user syscall tests passed");
 }

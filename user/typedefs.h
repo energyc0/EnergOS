@@ -18,7 +18,8 @@ typedef enum energos_err_code {
   EOS_ERR_EXIST = -8,
   EOS_ERR_TIMEOUT = -9,
   EOS_ERR_IO = -10,
-  EOS_ERR_NOT_PERMITTED = -11
+  EOS_ERR_NOT_PERMITTED = -11,
+  EOS_ERR_BAD_HANDLE = -12
 } eos_err_code_t;
 
 /* Opaque storage for statically allocated mutexes. */

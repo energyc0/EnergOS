@@ -14,6 +14,7 @@
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
+#include "resource_manager.h"
 
 #define EOS_ERR_TO_UINT32(error) ((uint32_t)(eos_err_code_t)(error))
 
@@ -343,6 +344,17 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
     case SYSCALL_SEEK:
       *ret =
           (uint32_t)Syscall_Seek((int)arg0, (off_t)arg1, (enum seek_mode)arg2);
+      break;
+    case SYSCALL_RM_ACQUIRE:
+      *ret = (uint32_t)Kernel_RM_Acquire((rm_resource_id_t)arg0, arg1);
+      break;
+    case SYSCALL_RM_RELEASE:
+      *ret = (uint32_t)Kernel_RM_Release((rm_handle_t)arg0);
+      break;
+    case SYSCALL_RM_GPIO_CONFIGURE:
+      *ret = (uint32_t)Kernel_RM_GPIO_Configure(
+          (rm_handle_t)arg0, (rm_gpio_mode_t)arg1, (rm_gpio_pull_t)arg2,
+          (rm_gpio_speed_t)arg3);
       break;
     default:
       *ret = EOS_ERR_TO_UINT32(EOS_ERR_ERROR);

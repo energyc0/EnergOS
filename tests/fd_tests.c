@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include "kernel/fd.h"
+#include "kernel/resource_manager.h"
 #include "kernel/sync.h"
 #include "kernel/task.h"
 #include "kernel/typedefs.h"
@@ -21,6 +22,8 @@ static int file_read_result = 5;
 static int file_write_result = 6;
 
 struct fs_file;
+
+void Kernel_RM_Close_Resource(rm_resource_id_t id) { (void)id; }
 
 task_t *Get_Current_Task(void) { return current_task; }
 

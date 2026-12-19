@@ -112,6 +112,7 @@ target_link_options(sync_tests PRIVATE
 
 add_qemu_test(user_syscall_tests
     user_syscall_tests.c
+    "${PROJECT_SOURCE_DIR}/user/resource_manager.c"
     "${PROJECT_SOURCE_DIR}/user/syscall.c"
 )
 

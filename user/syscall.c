@@ -1,7 +1,7 @@
 #include "syscall.h"
 
-#include "kernel/syscall_defs.h"
-#include "portable/syscall.h"
+#include "user/syscall_defs.h"
+#include "user/syscall_internal.h"
 
 void Yield(void) { pSystem_Call(SYSCALL_YIELD); }
 

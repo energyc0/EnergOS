@@ -1,0 +1,82 @@
+# Public shared API symbols available to unprivileged applications.
+#
+# Every name in this file is part of the loadable-application ABI. Renaming or
+# removing an entry breaks already-built applications, so extend and deprecate
+# the list carefully.
+#
+# user/io.c
+Write_Str
+Write_Char
+Write_Int
+Write_Hex
+Read_Char
+Read_Str
+Read_Buf
+
+# user/syscall.c
+Yield
+Exit
+Create
+Print_Task_List
+Sleep
+Wakeup
+Wait
+Read
+Write
+Close
+Open
+Seek
+Get_Tick
+Get_Tid
+
+# user/sync.c
+Mutex_Lock
+Mutex_Unlock
+Mutex_Try_Lock
+Semaphore_Counter_Take
+Semaphore_Counter_Give
+Semaphore_Binary_Take
+Semaphore_Binary_Give
+Event_Wait
+Event_Signal
+Event_Clear_Bits
+
+# user/resource_manager.c
+RM_Acquire
+RM_Release
+RM_GPIO_Configure
+RM_GPIO_Write
+RM_GPIO_Read
+
+# util/util.c
+strlen
+strnlen
+strcpy
+strchr
+strcmp
+strncmp
+strlcpy
+memcpy
+memset
+memcmp
+strspn
+strcspn
+itoa
+itox
+
+# util/slab.c
+Slab_Init
+Slab_Alloc
+Slab_Free
+
+# util/ring_buffer.c
+Ring_Buffer_Init
+Ring_Buffer_Write
+Ring_Buffer_Read
+Ring_Buffer_Clear
+Ring_Buffer_Size
+Ring_Buffer_Capacity
+
+# util/crc32.c
+CRC32
+CRC32_Lookup

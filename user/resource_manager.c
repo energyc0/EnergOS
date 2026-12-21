@@ -1,9 +1,9 @@
-#include "portable/resource_manager.h"
+#include "resource_manager.h"
 
 #include <stdint.h>
 
-#include "kernel/syscall_defs.h"
-#include "portable/syscall.h"
+#include "user/syscall_defs.h"
+#include "user/syscall_internal.h"
 #include "user/syscall.h"
 
 rm_handle_t RM_Acquire(rm_resource_id_t id, uint32_t access) {

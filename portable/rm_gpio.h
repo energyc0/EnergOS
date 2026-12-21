@@ -1,17 +1,25 @@
 #ifndef PORTABLE_RM_GPIO_H
 #define PORTABLE_RM_GPIO_H
 
-#include "portable/resource_manager.h"
+#include "user/resource_manager.h"
 
 /*
-    Logical GPIO resource IDs exposed by the board.
+    Internal platform interface for the resource manager.
 
-    These IDs are not physical pin numbers. The platform resource table maps
-    them to a concrete port and pin. Add a resource here only if user tasks are
-    allowed to own it.
+    Implemented by each platform port. These functions are not part of the
+    public SDK; user code must use the RM_* wrappers.
 */
 
-#define RM_GPIO_RESOURCE_INVALID ((rm_resource_id_t)0u)
-#define RM_GPIO_LED0 ((rm_resource_id_t)1u)
+int pRM_GPIO_Is_Valid(rm_resource_id_t id);
+
+eos_err_code_t pRM_GPIO_Configure(rm_resource_id_t id, rm_gpio_mode_t mode,
+                                  rm_gpio_pull_t pull, rm_gpio_speed_t speed);
+
+eos_err_code_t pRM_GPIO_Write(rm_resource_id_t id, uint32_t level);
+
+int32_t pRM_GPIO_Read(rm_resource_id_t id);
+
+/* Restore the pin to its safe default state. */
+eos_err_code_t pRM_GPIO_Release(rm_resource_id_t id);
 
 #endif

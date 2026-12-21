@@ -395,6 +395,5 @@ static void File_RX_TX_Task(void *param) {
 }
 
 void File_RX_TX_Init(void) {
-  CRC32_Init_Table();
   kassert(Task_Create("File_RX_TX", File_RX_TX_Task, 0, T_KERNEL) != 0);
 }

@@ -8,7 +8,7 @@
 #include "kernel/task.h"
 #include "kernel/typedefs.h"
 #include "portable/irq.h"
-#include "portable/rm_gpio.h"
+#include "user/resource_manager.h"
 #include "test_support.h"
 
 #define USER_RAM_SIZE 128u

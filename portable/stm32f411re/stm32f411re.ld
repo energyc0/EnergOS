@@ -88,6 +88,18 @@ SECTIONS
   ASSERT(__shared_used_end <= __shared_text_end,
          "Public API shared region exceeds 16 KiB")
 
+  /* Shared API code must be purely read-only. Capture any writable sections
+   * emitted by shared libraries so a link fails instead of silently placing
+   * them in RAM that is not available to unprivileged tasks. */
+  .shared_data :
+  {
+    *libSYSCALL_ABI.a:*(.data .data.*)
+    *libUSER.a:*(.data .data.*)
+    *libUTILITY.a:*(.data .data.*)
+  } >FLASH_USER
+  ASSERT(SIZEOF(.shared_data) == 0,
+         "Shared API must not contain writable initialized data")
+
   /* The user program code and other data goes into FLASH_USER */
   .user_text :
     {
@@ -178,11 +190,19 @@ SECTIONS
 
     *(.user_data user_data*)
     *libAPPS.a:*(.data .data.*)
-    *libUTILITY.a:*(.data .data.*)
 
     . = ALIGN(4);
     _user_edata = .;        /* define a global symbol at data end */
   } >RAM_USER AT> FLASH_USER
+
+  .shared_bss (NOLOAD) :
+  {
+    *libSYSCALL_ABI.a:*(.bss .bss.* COMMON)
+    *libUSER.a:*(.bss .bss.* COMMON)
+    *libUTILITY.a:*(.bss .bss.* COMMON)
+  } >RAM_USER
+  ASSERT(SIZEOF(.shared_bss) == 0,
+         "Shared API must not contain writable zero-initialized data")
   
   /* Uninitialized data section */
   . = ALIGN(4);
@@ -211,7 +231,6 @@ SECTIONS
     __user_bss_start__ = .;
     *(.user_bss .user_bss.*)
     *libAPPS.a:*(.bss .bss.* COMMON)
-    *libUTILITY.a:*(.bss .bss.* COMMON)
 
     . = ALIGN(4);
     __user_bss_end__ = .;

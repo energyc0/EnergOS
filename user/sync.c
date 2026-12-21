@@ -2,8 +2,8 @@
 
 #include <stdint.h>
 
-#include "kernel/syscall_defs.h"
-#include "portable/syscall.h"
+#include "user/syscall_defs.h"
+#include "user/syscall_internal.h"
 
 sync_result_t Mutex_Lock(mutex_t* mtx) {
   return pSystem_Call_Arg1(SYSCALL_MUTEX_LOCK, (uint32_t)mtx);

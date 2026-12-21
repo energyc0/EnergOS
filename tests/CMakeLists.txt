@@ -20,7 +20,7 @@ PUBLIC
 )
 
 function(add_qemu_test target)
-    cmake_parse_arguments(TEST "NO_PORT_LIB" "" "" ${ARGN})
+    cmake_parse_arguments(TEST "NO_PORT_LIB;NO_USER" "" "" ${ARGN})
     add_executable(${target} ${TEST_UNPARSED_ARGUMENTS})
 
     target_include_directories(${target}
@@ -42,6 +42,9 @@ function(add_qemu_test target)
     )
     if(TEST_NO_PORT_LIB)
         list(REMOVE_ITEM TEST_LIBRARIES PORT_LIB)
+    endif()
+    if(TEST_NO_USER)
+        list(REMOVE_ITEM TEST_LIBRARIES USER)
     endif()
     target_link_libraries(${target}
     PRIVATE
@@ -94,6 +97,7 @@ PRIVATE
 
 add_qemu_test(sync_tests
     NO_PORT_LIB
+    NO_USER
     sync_tests.c
     "${PROJECT_SOURCE_DIR}/kernel/critical.c"
     "${PROJECT_SOURCE_DIR}/kernel/sync.c"
@@ -112,11 +116,10 @@ target_link_options(sync_tests PRIVATE
 
 add_qemu_test(user_syscall_tests
     user_syscall_tests.c
-    "${PROJECT_SOURCE_DIR}/user/resource_manager.c"
-    "${PROJECT_SOURCE_DIR}/user/syscall.c"
 )
 
 add_qemu_test(syscall_handler_tests
+    NO_USER
     syscall_handler_tests.c
     "${PROJECT_SOURCE_DIR}/kernel/syscall.c"
 )
@@ -140,6 +143,7 @@ add_qemu_test(util_tests
 )
 
 add_qemu_test(fd_tests
+    NO_USER
     fd_tests.c
     "${PROJECT_SOURCE_DIR}/kernel/fd.c"
 )

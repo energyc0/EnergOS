@@ -1,7 +1,7 @@
 #ifndef KERNEL_RESOURCE_MANAGER_H
 #define KERNEL_RESOURCE_MANAGER_H
 
-#include "portable/resource_manager.h"
+#include "user/resource_manager.h"
 
 /* Kernel-side implementation of the resource syscalls. */
 rm_handle_t Kernel_RM_Acquire(rm_resource_id_t id, uint32_t access);

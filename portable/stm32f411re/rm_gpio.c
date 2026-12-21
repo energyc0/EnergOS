@@ -1,9 +1,8 @@
-#include "portable/rm_gpio_port.h"
+#include "portable/rm_gpio.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-#include "portable/rm_gpio.h"
 #include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
 

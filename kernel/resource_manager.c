@@ -6,7 +6,7 @@
 #include "kernel/task.h"
 #include "portable/irq.h"
 #include "portable/kernel_config.h"
-#include "portable/rm_gpio_port.h"
+#include "portable/rm_gpio.h"
 
 struct rm_owned_resource {
   rm_resource_id_t id;

@@ -1,8 +1,7 @@
 #include <stdint.h>
 
 #include "kernel/syscall_defs.h"
-#include "portable/resource_manager.h"
-#include "portable/rm_gpio.h"
+#include "user/resource_manager.h"
 #include "test_support.h"
 #include "user/sync.h"
 #include "user/syscall.h"

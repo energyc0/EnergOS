@@ -9,7 +9,7 @@
 #include "uart_queue.h"
 #include "kernel_config.h"
 #include "fs.h"
-#include "portable/rm_gpio_port.h"
+#include "portable/rm_gpio.h"
 #include "portable/uart.h"
 #include "sync.h"
 #include "util/util.h"

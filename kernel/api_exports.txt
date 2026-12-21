@@ -1,0 +1,136 @@
+# Privileged APIs available to loadable kernel-mode programs.
+#
+# These symbols are exported in addition to user/api_exports.txt. Keep this
+# list explicit: internal helpers, entry points and unstable implementation
+# details must not become part of the privileged ABI by accident.
+
+# kernel/task.h
+Task_Create
+Task_Create_With_Region
+Task_Fault_Delete
+Task_Free
+Task_Release_Scheduler_Locks
+Kernel_Print_Tasks
+Kernel_Task_Sleep
+Scheduler_Start
+Get_Task
+Get_Current_Task
+Get_Current_Tid
+Is_Owner_Gone
+Kernel_Exit
+
+# kernel/sync.h
+Spinlock_Lock
+Spinlock_Unlock
+Kernel_Mutex_Lock
+Kernel_Mutex_Unlock
+Kernel_Mutex_Try_Lock
+Kernel_Semaphore_Counter_Take
+Kernel_Semaphore_Counter_Give
+Kernel_Semaphore_Binary_Take
+Kernel_Semaphore_Binary_Give
+Kernel_Event_Wait
+Kernel_Event_Signal
+Kernel_Event_Clear_Bits
+
+# kernel/fd.h
+Init_Fd_Table
+Alloc_Fd
+Read_Fd
+Write_Fd
+Free_Fd
+Fd_Release_Task
+Get_Context_Fd
+Get_Fd_Context
+Get_Type_Fd
+
+# kernel/resource_manager.h and portable/rm_gpio.h
+Kernel_RM_Acquire
+Kernel_RM_Release
+Kernel_RM_GPIO_Configure
+Kernel_RM_Close_Resource
+pRM_GPIO_Is_Valid
+pRM_GPIO_Configure
+pRM_GPIO_Write
+pRM_GPIO_Read
+pRM_GPIO_Release
+
+# kernel/uart_queue.h
+Uart_Queue_Init
+Uart_Queue_Write_Buffer
+Uart_Write_Direct
+Uart_Queue_Emergency_Write
+Uart_Queue_Write
+Uart_Queue_Write_Char
+
+# kernel/reaper.h
+Reaper_Task_Init
+Reaper_Task_Enqueue
+
+# kernel/file_rx_tx.h
+File_RX_TX_Init
+File_Send
+File_Send_On_Channel
+
+# middleware/fs.h and lfs_middleware.h
+FS_Init
+FS_Open
+FS_Close
+FS_Read
+FS_Write
+FS_Sync
+FS_Get_Free_Space
+FS_File_Size
+FS_Seek
+LFS_Mid_Init
+
+# portable/irq.h
+pIRQ_Save
+pIRQ_Restore
+pGet_Core_Id
+Enter_Critical
+Exit_Critical
+pDisable_IRQ
+pEnable_IRQ
+
+# portable/scheduler.h and mpu.h
+pTask_Stack_Init
+pScheduler_Init
+pStart_First_Task
+pJump_Task
+pPend_Task_Switch
+pMpu_Open_User_RAM
+pMpu_Close_User_RAM
+pMpu_Size_Field
+Mpu_Set_Monolithic_Kernel_Region
+Mpu_Set_Monolithic_User_Region
+Mpu_Set_Loadable_Region
+
+# portable/time.h and board.h
+pGet_Tick
+pToggle_LED
+
+# portable/uart.h
+pUART_Init
+pUART_Send
+pUART_Send_String
+pUART_Send_Emergency
+pUART_Reset_Tx
+pUART_Send_Byte
+pUART_Receive_Blocking
+pUART_Receive
+pUART_Send_Hex
+pUART_Send_Int
+pUART_Send_DMA
+pUART_Task_Cleanup
+
+# portable/stm32f411re/w25q64.h
+pW25Q64_Init
+pW25Q64_Read_JEDEC_ID
+pW25Q64_Read
+pW25Q64_Write_Page
+pW25Q64_Write
+pW25Q64_Is_Busy
+pW25Q64_Erase_Sector_4KB
+pW25Q64_Erase_Sector_32KB
+pW25Q64_Erase_Sector_64KB

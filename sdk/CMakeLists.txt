@@ -1,7 +1,8 @@
-cmake_minimum_required(VERSION 3.31)
-project(EnergOSLoadable C ASM)
-
 message(STATUS "Toolchain file: ${CMAKE_TOOLCHAIN_FILE}")
+if (NOT EXISTS ${CMAKE_TOOLCHAIN_FILE}) 
+    message(FATAL_ERROR "${CMAKE_TOOLCHAIN_FILE} does not exist")
+endif()
+
 message(STATUS "Platform: ${PLATFORM}")
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "Compiler: ${CMAKE_C_COMPILER}")
@@ -11,23 +12,31 @@ if(NOT PLATFORM)
     message(FATAL_ERROR "PLATFORM variable is not set.")
 endif()
 
-set(ENERGOS_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
-set(PORT_DIR ${ENERGOS_ROOT}/portable)
-set(PLATFORM_DIR ${PORT_DIR}/${PLATFORM})
-set(GENERATED_DIR ${CMAKE_BINARY_DIR}/generated)
+set(ENERGOS_ROOT ${CMAKE_CURRENT_LIST_DIR}/..
+    CACHE INTERNAL "EnergOS source root")
 
-set(LOADABLE_PRIVILEGE "USER" CACHE STRING
-    "Privilege level of the built loadable programs: USER or PRIV")
-set_property(CACHE LOADABLE_PRIVILEGE PROPERTY STRINGS USER PRIV)
+set(PORT_DIR ${ENERGOS_ROOT}/portable)
+
+set(PLATFORM_DIR ${PORT_DIR}/${PLATFORM}
+    CACHE INTERNAL "Platform directory")
+
+set(GENERATED_DIR ${CMAKE_BINARY_DIR}/generated
+    CACHE INTERNAL "Generated files directory")
 
 if(NOT USER_API_SYMBOLS)
     set(USER_API_SYMBOLS
-        ${ENERGOS_ROOT}/build/generated/user_api_symbols.o)
+        ${ENERGOS_ROOT}/build/generated/user_api_symbols.o
+        CACHE INTERNAL "User API symbols file")
 endif()
+
 if(NOT KERNEL_API_SYMBOLS)
     set(KERNEL_API_SYMBOLS
-        ${ENERGOS_ROOT}/build/generated/kernel_api_symbols.o)
+        ${ENERGOS_ROOT}/build/generated/kernel_api_symbols.o
+        CACHE INTERNAL "Kernel API symbols file")
 endif()
+
+set(ENERGOS_PUBLIC_INCLUDE_DIR ${GENERATED_DIR}/public_include
+    CACHE INTERNAL "Staged public include dir")
 
 # Stage only the public shared headers (user/ and util/) for unprivileged
 # loadable programs. Privileged programs still get the full source tree.
@@ -45,10 +54,6 @@ foreach(public_dir user util)
             COPYONLY)
     endforeach()
 endforeach()
-
-include(${PLATFORM_DIR}/memory_map.cmake)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    ${PLATFORM_DIR}/memory_map.cmake)
 
 if(NOT OBJCOPY)
     find_program(OBJCOPY arm-none-eabi-objcopy)
@@ -70,4 +75,4 @@ add_compile_options(
 
 add_link_options(-nostdlib)
 
-add_subdirectory(sdk)
+add_subdirectory(portable/${PLATFORM})

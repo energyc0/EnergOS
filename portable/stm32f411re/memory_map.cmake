@@ -61,7 +61,7 @@ set(ENERGOS_ISR_STACK_SIZE 0x00000400)
 
 # Loadable programs are linked against a fixed slot profile. Only USER0 and
 # USER1 are currently built; the remaining slots stay reserved in the map.
-set(ENERGOS_LOADABLE_SLOTS USER0 USER1 USER2)
+set(ENERGOS_LOADABLE_SLOTS USER0 USER1 USER2 CACHE STRING "List of loadable program slots")
 
 set(ENERGOS_LOADABLE_GUARD_REGION_SIZE 0x00000100)
 set(ENERGOS_LOADABLE_MIN_STACK_SIZE 0x00000200)
@@ -89,7 +89,8 @@ function(energos_memory_map_get_slot slot out_text_base out_text_size
     out_data_base out_data_size)
   if(NOT slot IN_LIST ENERGOS_LOADABLE_SLOTS)
     message(FATAL_ERROR
-        "Slot '${slot}' is not configured in ENERGOS_LOADABLE_SLOTS")
+        "Slot '${slot}' is not configured in ENERGOS_LOADABLE_SLOTS.
+        Possible values: ${ENERGOS_LOADABLE_SLOTS}")
   endif()
 
   set(${out_text_base} ${ENERGOS_${slot}_FLASH_BASE} PARENT_SCOPE)

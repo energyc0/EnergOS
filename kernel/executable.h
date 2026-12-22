@@ -9,9 +9,11 @@
 typedef uint16_t enx_flags_t;
 
 // Otherwise execute in Flash
-#define ENX_FL_RAM 0x01
+#define ENX_FL_RAM ((enx_flags_t)0x01)
 // Otherwise execute in USER mode
-#define ENX_FL_KERNEL 0x02
+#define ENX_FL_KERNEL ((enx_flags_t)0x02)
+
+#define ENX_FL_MASK ((enx_flags_t)0x3)
 
 /* EnergOS executable  (.enx)*/
 struct enx_header {
@@ -41,7 +43,7 @@ struct enx_header {
   uint32_t crc32;
 } __attribute__((packed));
 
-// Return 1 on successful load, 0 on error.
-int ENX_Load(struct fs_file* file);
+// The code is executed in privileged space.
+eos_err_code_t ENX_Load(int fd);
 
 #endif

@@ -128,7 +128,7 @@ static int Receive_And_Write_Chunk(uart_channel_t channel, struct fs_file *file,
       !Receive_Exact(channel, crc_bytes, sizeof(crc_bytes))) {
     return 0;
   }
-  if (CRC32(transfer_buffer, length) != Read_U32_LE(crc_bytes)) {
+  if (CRC32_Compute(transfer_buffer, length) != Read_U32_LE(crc_bytes)) {
     (void)Send_Response(channel, FILE_RX_TX_NACK);
     return -1;
   }
@@ -250,7 +250,7 @@ static int Send_One_Chunk(uart_channel_t channel, struct fs_file *file,
   if (FS_Read(file, transfer_buffer, length) != length) return 0;
 
   uint8_t crc_bytes[sizeof(uint32_t)];
-  Write_U32_LE(crc_bytes, CRC32(transfer_buffer, length));
+  Write_U32_LE(crc_bytes, CRC32_Compute(transfer_buffer, length));
 
   while (1) {
     uint8_t response;

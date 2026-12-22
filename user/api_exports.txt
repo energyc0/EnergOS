@@ -78,5 +78,6 @@ Ring_Buffer_Size
 Ring_Buffer_Capacity
 
 # util/crc32.c
-CRC32
+CRC32_Compute
 CRC32_Lookup
+CRC32_Update

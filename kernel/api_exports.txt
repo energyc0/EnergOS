@@ -34,7 +34,7 @@ Kernel_Event_Clear_Bits
 Alloc_Fd
 Read_Fd
 Write_Fd
-Free_Fd
+Close_Fd
 Fd_Release_Task
 Get_Context_Fd
 Get_Fd_Context

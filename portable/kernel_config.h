@@ -48,4 +48,7 @@
 #define UART_DMA_RX_BUF_SIZE 256
 #define UART_DMA_TX_BUF_SIZE 256
 
+// Size of the buffer used to load executables into MCU memory.
+#define ENX_LOAD_BUFFER_SIZE 256
+
 #endif

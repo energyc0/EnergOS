@@ -9,15 +9,6 @@ _Static_assert(
     "ENERGOS_USER_SLOTS_COUNT > LOAD_SLOT_COUNT. Check linker script and "
     "portable/flash.h");
 
-#define FLASH_SECTOR_0 0b0000
-#define FLASH_SECTOR_1 0b0001
-#define FLASH_SECTOR_2 0b0010
-#define FLASH_SECTOR_3 0b0011
-#define FLASH_SECTOR_4 0b0100
-#define FLASH_SECTOR_5 0b0101
-#define FLASH_SECTOR_6 0b0101
-#define FLASH_SECTOR_7 0b0110
-
 typedef struct {
   uint32_t base;
   uint32_t sector;

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "example/build/generated/public_include/user/typedefs.h"
 #include "kassert.h"
 #include "resource_manager.h"
 #include "task.h"
@@ -185,7 +186,7 @@ size_t Write_Fd(int fd, const void* buf, size_t len) {
   return ent->ops->write(ent->context, buf, len);
 }
 
-eos_err_code_t Free_Fd(int fd) {
+static eos_err_code_t Free_Fd(int fd) {
   task_t* task = Get_Current_Task();
   if (fd < 0 || fd >= FD_NUM || task == 0) return EOS_ERR_BAD_FD;
   if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return EOS_ERR_BUSY;
@@ -248,4 +249,29 @@ eos_err_code_t Get_Fd_Context(int fd, enum fd_type type, fd_entry_flags access,
 enum fd_type Get_Type_Fd(int fd) {
   struct fd_entry* ent = Get_Fd(fd, 0);
   return ent == 0 ? 0 : ent->type;
+}
+
+size_t Size_Fd(int fd) {
+  struct fd_entry* ent = Get_Fd(fd, 0);
+  if (ent->type != FD_TYPE_FILE) return EOS_ERR_INVALID_ARGUMENT;
+  struct fs_file* file = ent->context;
+  return FS_File_Size(file);
+}
+
+off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence) {
+  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return EOS_ERR_TO_UINT32(EOS_ERR_BAD_FD);
+  struct fs_file* file = Get_Context_Fd(fd);
+  return FS_Seek(file, offset, whence);
+}
+
+eos_err_code_t Close_Fd(int fd) {
+  struct fd_entry* fd_ent = Get_Fd(fd, 0);
+  if (fd_ent->type == FD_TYPE_FILE) {
+    struct fs_file* file = fd_ent->context;
+    if (file == 0) return EOS_ERR_BAD_FD;
+    int err = FS_Close(file);
+    if (err != EOS_ERR_OK) return err;
+  }
+  eos_err_code_t err = Free_Fd(fd);
+  return err;
 }

@@ -10,13 +10,12 @@
 #include "portable/kernel_config.h"
 #include "portable/scheduler.h"
 #include "portable/time.h"
+#include "user/syscall.h"
 #include "util/string.h"
 #include "sync.h"
 #include "syscall_defs.h"
 #include "task.h"
 #include "resource_manager.h"
-
-#define EOS_ERR_TO_UINT32(error) ((uint32_t)(eos_err_code_t)(error))
 
 extern mutex_t tasks_mutex;
 extern uint8_t __user_ram_start;
@@ -176,21 +175,10 @@ static uint32_t Syscall_Open(const char *path, int flags) {
   return (uint32_t)fd;
 }
 
-static uint32_t Syscall_Close(int fd) {
-  if (Get_Type_Fd(fd) == FD_TYPE_FILE) {
-    struct fs_file *file = Get_Context_Fd(fd);
-    if (file == 0) return EOS_ERR_TO_UINT32(EOS_ERR_BAD_FD);
-    int err = FS_Close(file);
-    if (err != EOS_ERR_OK) return EOS_ERR_TO_UINT32(err);
-  }
-  eos_err_code_t err = Free_Fd(fd);
-  return EOS_ERR_TO_UINT32(err);
-}
+static uint32_t Syscall_Close(int fd) { return Close_Fd(fd); }
 
 static uint32_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
-  if (Get_Type_Fd(fd) != FD_TYPE_FILE) return EOS_ERR_TO_UINT32(EOS_ERR_BAD_FD);
-  struct fs_file *file = Get_Context_Fd(fd);
-  return FS_Seek(file, offset, whence);
+  return Seek_Fd(fd, offset, whence);
 }
 
 static uint32_t Syscall_Mutex_Lock(mutex_t *mtx) {

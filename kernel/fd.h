@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include "kernel/typedefs.h"
+#include "user/typedefs.h"
 
 enum fd_type {
   FD_TYPE_INVALID = 0,  // Invalid file descriptor type
@@ -54,16 +55,8 @@ size_t Read_Fd(int fd, void* buf, size_t len);
 // Return the number of bytes written, or -1 on failure (invalid descriptor).
 size_t Write_Fd(int fd, const void* buf, size_t len);
 
-// Free a file descriptor.
-// Returns 0 on success, -1 on failure (invalid descriptor).
-eos_err_code_t Free_Fd(int fd);
-
 // Close and release all non-global descriptors owned by the given task.
 void Fd_Release_Task(tid_t tid);
-
-// Get assigned context of the given file descriptor.
-// Return NULL on invalid file descriptor.
-void* Get_Context_Fd(int fd);
 
 // Get context of a descriptor with a required type and access flags.
 // The caller must own the descriptor or it must be global.
@@ -72,5 +65,18 @@ eos_err_code_t Get_Fd_Context(int fd, enum fd_type type, fd_entry_flags access,
 
 // Get type of the given fd, return 0 on invalid file descriptor.
 enum fd_type Get_Type_Fd(int fd);
+
+// Return size of the given file or a negative value on failure.
+size_t Size_Fd(int fd);
+
+// Change the position of the file
+//
+// The change in position is determined by the offset and whence flag.
+// Returns the new position of the file, or a negative error code on failure.
+off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence);
+
+// Close given file descriptor. Close the file if it is file,
+// close the UART connection, disable GPIO.
+eos_err_code_t Close_Fd(int fd);
 
 #endif

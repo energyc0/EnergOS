@@ -64,7 +64,7 @@ static const uint32_t crc_table[256] = {
     0x2D02EF8Du,
 };
 
-uint32_t CRC32(const uint8_t* data, size_t length) {
+uint32_t CRC32_Compute(const uint8_t* data, size_t length) {
   uint32_t crc = UINT32_MAX;
   for (size_t i = 0; i < length; ++i) {
     crc ^= data[i];
@@ -81,4 +81,19 @@ uint32_t CRC32_Lookup(const uint8_t* data, size_t length) {
     crc = (crc >> 8) ^ crc_table[(crc ^ data[i]) & 0xFFu];
   }
   return crc ^ UINT32_MAX;
+}
+
+uint32_t CRC32_Update(uint32_t crc, const uint8_t* data, size_t length) {
+  for (size_t i = 0; i < length; i++) {
+    crc ^= data[i];
+
+    for (unsigned bit = 0; bit < 8; bit++) {
+      if (crc & 1)
+        crc = (crc >> 1) ^ POLYNOM;
+      else
+        crc >>= 1;
+    }
+  }
+
+  return crc;
 }

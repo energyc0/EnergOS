@@ -64,7 +64,7 @@ eos_err_code_t Kernel_RM_Release(rm_handle_t handle) {
   eos_err_code_t result = Get_Fd_Context(handle, FD_TYPE_RM_GPIO, 0, &context);
   if (result != EOS_ERR_OK) return result;
   (void)context;
-  return Free_Fd(handle);
+  return Close_Fd(handle);
 }
 
 eos_err_code_t Kernel_RM_GPIO_Configure(rm_handle_t handle, rm_gpio_mode_t mode,

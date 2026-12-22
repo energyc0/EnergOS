@@ -40,6 +40,8 @@ PUBLIC
     ${PORT_DIR}
 PRIVATE
     ${KERNEL_DIR}
+# For memory_map.h
+    ${GENERATED_DIR}
 )
 
 target_include_directories(HAL

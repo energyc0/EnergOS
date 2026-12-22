@@ -263,6 +263,7 @@ SECTIONS
   __user_ram_start    = ORIGIN(RAM_USER);
   __user_ram_end      = ORIGIN(RAM_USER) + LENGTH(RAM_USER);
 
+  __user_slots_count      = @ENERGOS_USER_SLOTS_COUNT@;
   __user_slot0_text_start = @ENERGOS_USER0_FLASH_BASE@;
   __user_slot0_text_end   = @ENERGOS_USER0_FLASH_BASE@ + @ENERGOS_USER0_FLASH_SIZE@;
   __user_slot1_text_start = @ENERGOS_USER1_FLASH_BASE@;

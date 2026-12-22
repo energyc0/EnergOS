@@ -11,4 +11,6 @@ typedef struct spinlock {
 
 #define SPINLOCK_INIT() {0}
 
+#define RAMFUNC __attribute__((section(".ramfunc")))
+
 #endif

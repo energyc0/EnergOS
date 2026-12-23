@@ -68,7 +68,7 @@ static void Init_Ramfunc(void) {
   uint8_t *end = (uint8_t *)&__ramfunc_kernel_end__;
 
   // NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-  memcpy(load_addr, start, end - start);
+  memcpy(start, load_addr, end - start);
   // NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
 }
 

@@ -169,9 +169,14 @@ size_t Write_Fd(int fd, const void *buf, size_t len) {
   write_fd_calls++;
   return 17;
 }
-eos_err_code_t Free_Fd(int fd) {
+eos_err_code_t Close_Fd(int fd) {
+  captured_fd = fd;
+  return EOS_ERR_IO;
+}
+off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence) {
   (void)fd;
-  return EOS_ERR_OK;
+  (void)whence;
+  return offset;
 }
 enum fd_type Get_Type_Fd(int fd) {
   return fd == 7 ? FD_TYPE_FILE : FD_TYPE_INVALID;
@@ -270,6 +275,8 @@ static void Test_Open_Path_Bounds(void) {
   TEST_CHECK(allocated_type == FD_TYPE_FILE);
   TEST_CHECK(allocated_flags == (FDFL_READABLE | FDFL_WRITABLE));
   TEST_CHECK(allocated_context == &test_file);
+  Syscall_Handler(SYSCALL_CLOSE, 7, 0, 0, 0, &result);
+  TEST_CHECK(captured_fd == 7 && result == (uint32_t)EOS_ERR_IO);
 
   Syscall_Handler(SYSCALL_OPEN, 0, FS_O_READ, 0, 0, &result);
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&

@@ -2,7 +2,6 @@
 
 #include <stdint.h>
 
-#include "example/build/generated/public_include/user/typedefs.h"
 #include "kassert.h"
 #include "resource_manager.h"
 #include "task.h"
@@ -25,6 +24,15 @@ struct fd_entry {
 
 static struct fd_entry global_fds[FD_NUM];
 static mutex_t fd_table_mutex = MUTEX_INIT();
+
+static inline int Lock_Fd_Table(void) {
+  sync_result_t result = Kernel_Mutex_Lock(&fd_table_mutex);
+  return result == S_SUCCESS || result == S_DEADTASK;
+}
+
+static inline void Unlock_Fd_Table(void) {
+  Kernel_Mutex_Unlock(&fd_table_mutex);
+}
 
 static int Is_Used_Fd(const struct fd_entry* ent) {
   return (ent->flags & FDFL_USED) != 0;
@@ -59,6 +67,10 @@ static size_t File_Write(void* context, const void* buf, size_t len) {
   return FS_Write(context, buf, len);
 }
 
+static eos_err_code_t File_Close(void* context) {
+  return context ? FS_Close(context) : EOS_ERR_BAD_FD;
+}
+
 static const struct fd_ops uart_que_ops = {
     .read = Uart_Read,
     .write = Uart_Write,
@@ -70,9 +82,7 @@ static const struct fd_ops uart_dir_ops = {
 };
 
 static const struct fd_ops file_ops = {
-    .read = File_Read,
-    .write = File_Write,
-};
+    .read = File_Read, .write = File_Write, .close = File_Close};
 
 static size_t RM_GPIO_FD_Read(void* context, void* buf, size_t len) {
   if (buf == 0 || len != 1u) return (size_t)EOS_ERR_INVALID_ARGUMENT;
@@ -93,8 +103,9 @@ static size_t RM_GPIO_FD_Write(void* context, const void* buf, size_t len) {
   return result == EOS_ERR_OK ? 1u : (size_t)result;
 }
 
-static void RmGpio_Close(void* context) {
+static eos_err_code_t RmGpio_Close(void* context) {
   Kernel_RM_Close_Resource((rm_resource_id_t)(uintptr_t)context);
+  return EOS_ERR_OK;
 }
 
 static const struct fd_ops rm_gpio_ops = {
@@ -137,7 +148,7 @@ int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context) {
   if (task == 0 || type <= FD_TYPE_INVALID || type >= BUFLEN(fd_type_ops) ||
       fd_type_ops[type] == 0)
     return -1;
-  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return -1;
+  if (!Lock_Fd_Table()) return -1;
 
   int fd = -1;
   for (uint32_t i = 0; i < FD_NUM; i++) {
@@ -153,14 +164,14 @@ int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void* context) {
     }
   }
 
-  Kernel_Mutex_Unlock(&fd_table_mutex);
+  Unlock_Fd_Table();
   return fd;
 }
 
 static struct fd_entry* Get_Fd(int fd, fd_entry_flags access) {
   task_t* task = Get_Current_Task();
   if (fd < 0 || fd >= FD_NUM || task == 0) return 0;
-  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return 0;
+  if (!Lock_Fd_Table()) return 0;
 
   const struct fd_entry* ent = &global_fds[fd];
   int valid = Is_Used_Fd(ent) && (ent->flags & access) == access &&
@@ -168,7 +179,7 @@ static struct fd_entry* Get_Fd(int fd, fd_entry_flags access) {
               ent->ops != 0;
   struct fd_entry* result = valid ? &global_fds[fd] : 0;
 
-  Kernel_Mutex_Unlock(&fd_table_mutex);
+  Unlock_Fd_Table();
   return result;
 }
 
@@ -186,47 +197,54 @@ size_t Write_Fd(int fd, const void* buf, size_t len) {
   return ent->ops->write(ent->context, buf, len);
 }
 
-static eos_err_code_t Free_Fd(int fd) {
+// Detach under the table lock. Run potentially slow I/O after unlocking.
+struct pending_close {
+  const struct fd_ops* ops;
+  void* context;
+};
+
+static struct pending_close Detach_Fd(struct fd_entry* ent) {
+  struct pending_close pending = {ent->ops, ent->context};
+  *ent = (struct fd_entry){0};
+  return pending;
+}
+
+static eos_err_code_t Finish_Close(struct pending_close pending) {
+  if (!pending.ops) return EOS_ERR_BAD_FD;
+  if (!pending.ops->close) return EOS_ERR_OK;  // Shared UART channel.
+  return pending.ops->close(pending.context);
+}
+
+eos_err_code_t Close_Fd(int fd) {
   task_t* task = Get_Current_Task();
-  if (fd < 0 || fd >= FD_NUM || task == 0) return EOS_ERR_BAD_FD;
-  if (Kernel_Mutex_Lock(&fd_table_mutex) != S_SUCCESS) return EOS_ERR_BUSY;
+  if (fd < 0 || fd >= FD_NUM || !task) return EOS_ERR_BAD_FD;
+  if (!Lock_Fd_Table()) return EOS_ERR_BUSY;
 
   struct fd_entry* ent = &global_fds[fd];
-  const struct fd_ops* close_ops = 0;
-  void* close_context = 0;
-  eos_err_code_t result = EOS_ERR_BAD_FD;
-  if (Is_Used_Fd(ent) &&
-      (ent->owner_tid == task->tid || (ent->flags & FDFL_GLOBAL))) {
-    close_ops = ent->ops;
-    close_context = ent->context;
-    *ent = (struct fd_entry){0};
-    result = EOS_ERR_OK;
+  if (!Is_Used_Fd(ent) ||
+      (!(ent->flags & FDFL_GLOBAL) && ent->owner_tid != task->tid)) {
+    Unlock_Fd_Table();
+    return EOS_ERR_BAD_FD;
   }
 
-  Kernel_Mutex_Unlock(&fd_table_mutex);
-  if (result == EOS_ERR_OK && close_ops != 0 && close_ops->close != 0)
-    close_ops->close(close_context);
-  return result;
+  struct pending_close pending = Detach_Fd(ent);
+  Unlock_Fd_Table();
+  return Finish_Close(pending);
 }
 
 void Fd_Release_Task(tid_t tid) {
-  if (tid == 0) return;
-  sync_result_t lock_result = Kernel_Mutex_Lock(&fd_table_mutex);
-  if (lock_result != S_SUCCESS && lock_result != S_DEADTASK) return;
+  if (!tid || !Lock_Fd_Table()) return;
 
+  struct pending_close pending[FD_NUM];
+  size_t count = 0;
   for (uint32_t i = 0; i < FD_NUM; i++) {
     struct fd_entry* ent = &global_fds[i];
-    if (!Is_Used_Fd(ent) || (ent->flags & FDFL_GLOBAL) ||
-        ent->owner_tid != tid) {
-      continue;
-    }
-    if (ent->type == FD_TYPE_FILE && ent->context != 0)
-      FS_Close((struct fs_file*)ent->context);
-    if (ent->ops != 0 && ent->ops->close != 0) ent->ops->close(ent->context);
-    *ent = (struct fd_entry){0};
+    if (Is_Used_Fd(ent) && !(ent->flags & FDFL_GLOBAL) && ent->owner_tid == tid)
+      pending[count++] = Detach_Fd(ent);
   }
+  Unlock_Fd_Table();
 
-  Kernel_Mutex_Unlock(&fd_table_mutex);
+  for (size_t i = 0; i < count; i++) (void)Finish_Close(pending[i]);
 }
 
 void* Get_Context_Fd(int fd) {
@@ -262,16 +280,4 @@ off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence) {
   if (Get_Type_Fd(fd) != FD_TYPE_FILE) return EOS_ERR_TO_UINT32(EOS_ERR_BAD_FD);
   struct fs_file* file = Get_Context_Fd(fd);
   return FS_Seek(file, offset, whence);
-}
-
-eos_err_code_t Close_Fd(int fd) {
-  struct fd_entry* fd_ent = Get_Fd(fd, 0);
-  if (fd_ent->type == FD_TYPE_FILE) {
-    struct fs_file* file = fd_ent->context;
-    if (file == 0) return EOS_ERR_BAD_FD;
-    int err = FS_Close(file);
-    if (err != EOS_ERR_OK) return err;
-  }
-  eos_err_code_t err = Free_Fd(fd);
-  return err;
 }

@@ -9,6 +9,7 @@
 
 struct fs_file {
   lfs_file_t impl;
+  struct lfs_file_config config;
   char buf[LFS_OPEN_FILE_BUF_SIZE];
   fs_open_flags flags;
 };
@@ -71,8 +72,8 @@ struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
   if (path == 0) return 0;
   struct fs_file *file = Slab_Alloc(&files_slab);
   if (file == 0) return 0;
-  struct lfs_file_config file_cfg = {.buffer = file->buf};
-  if (lfs_file_opencfg(&lfs, &file->impl, path, flags, &file_cfg) < 0) {
+  file->config = (struct lfs_file_config){.buffer = file->buf};
+  if (lfs_file_opencfg(&lfs, &file->impl, path, flags, &file->config) < 0) {
     Slab_Free(&files_slab, file);
     return 0;
   }
@@ -83,8 +84,9 @@ struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
 eos_err_code_t FS_Close(struct fs_file *file) {
   if (file == 0) return EOS_ERR_INVALID_ARGUMENT;
   int err = lfs_file_close(&lfs, &file->impl);
-  if (err != 0) return Map_Lfs_Error(err);
+  // LittleFS detaches the handle even if the final sync failed.
   eos_err_code_t result = Slab_Free(&files_slab, file);
+  if (err != 0) return Map_Lfs_Error(err);
   return result == EOS_ERR_OK ? EOS_ERR_OK : EOS_ERR_FAULT;
 }
 

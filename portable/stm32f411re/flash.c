@@ -35,12 +35,12 @@ static const slot_flash_info_t slot_flash_info[] = {
 #define FLASH_KEY1 0x45670123U
 #define FLASH_KEY2 0xCDEF89ABU
 
-RAMFUNC static inline void Flash_Wait_Busy(void) {
+RAMFUNC_KERNEL static inline void Flash_Wait_Busy(void) {
   while (FLASH->SR & FLASH_SR_BSY) {
   }
 }
 
-RAMFUNC eos_err_code_t Flash_Erase_From_Ram(user_slot_t slot) {
+RAMFUNC_KERNEL eos_err_code_t Flash_Erase_From_Ram(user_slot_t slot) {
   if (slot >= ENERGOS_USER_SLOTS_COUNT) return EOS_ERR_EXIST;
   const slot_flash_info_t *info = &slot_flash_info[slot];
 
@@ -82,8 +82,10 @@ RAMFUNC eos_err_code_t Flash_Erase_From_Ram(user_slot_t slot) {
   return EOS_ERR_OK;
 }
 
-RAMFUNC eos_err_code_t Flash_Program_From_Ram(user_slot_t slot, size_t offset,
-                                              uint8_t *data, size_t size) {
+RAMFUNC_KERNEL eos_err_code_t Flash_Program_From_Ram(user_slot_t slot,
+                                                     size_t offset,
+                                                     uint8_t *data,
+                                                     size_t size) {
   if (slot >= ENERGOS_USER_SLOTS_COUNT) return EOS_ERR_EXIST;
 
   if (data == NULL || size == 0) return EOS_ERR_INVALID_ARGUMENT;
@@ -149,8 +151,9 @@ RAMFUNC eos_err_code_t Flash_Program_From_Ram(user_slot_t slot, size_t offset,
   return EOS_ERR_OK;
 }
 
-RAMFUNC eos_err_code_t Flash_Reprogram_From_Ram(user_slot_t slot, uint8_t *data,
-                                                size_t size) {
+RAMFUNC_KERNEL eos_err_code_t Flash_Reprogram_From_Ram(user_slot_t slot,
+                                                       uint8_t *data,
+                                                       size_t size) {
   eos_err_code_t ret = Flash_Erase_From_Ram(slot);
   if (ret != EOS_ERR_OK) return ret;
   return Flash_Program_From_Ram(slot, 0, data, size);

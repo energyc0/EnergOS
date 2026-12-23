@@ -36,7 +36,7 @@ typedef uint32_t fd_entry_flags;
 struct fd_ops {
   size_t (*read)(void* context, void* buf, size_t len);
   size_t (*write)(void* context, const void* buf, size_t len);
-  void (*close)(void* context);
+  eos_err_code_t (*close)(void* context);
 };
 
 // Initialize the reserved standard descriptors shared by all tasks.
@@ -75,8 +75,9 @@ size_t Size_Fd(int fd);
 // Returns the new position of the file, or a negative error code on failure.
 off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence);
 
-// Close given file descriptor. Close the file if it is file,
-// close the UART connection, disable GPIO.
+// Detach the descriptor, then close the file or release the GPIO.
+// UART channels are shared and stay active. A file close error is returned
+// to the caller, but the descriptor is consumed even on a flush failure.
 eos_err_code_t Close_Fd(int fd);
 
 #endif

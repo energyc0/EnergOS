@@ -135,8 +135,8 @@ static void Test_Integer_Formatting(void) {
 
 static void Test_CRC32(void) {
   static const uint8_t input[] = "123456789";
-  TEST_CHECK(CRC32(input, sizeof(input) - 1) == 0xCBF43926u);
-  TEST_CHECK(CRC32(0, 0) == 0);
+  TEST_CHECK(CRC32_Compute(input, sizeof(input) - 1) == 0xCBF43926u);
+  TEST_CHECK(CRC32_Compute(0, 0) == 0);
 }
 
 int main(void) {

@@ -1,6 +1,8 @@
 #include <stdint.h>
 
 #include "kernel/task.h"
+#include "memory_map.h"
+#include "mpu.h"
 #include "portable/irq.h"
 #include "portable/scheduler.h"
 #include "portable/syscall.h"
@@ -79,6 +81,52 @@ static void Write_Control(uint32_t value) {
   __asm volatile("msr control, %0\n\tisb" : : "r"(value) : "memory");
 }
 
+static uint32_t Region_Attributes(uint32_t region) {
+  MPU->RNR = region;
+  return MPU->RASR;
+}
+
+static void Test_Ramfunc_SVC(test_svc_frame_t *frame) {
+  (void)frame;
+  task_t loader = {
+      .privilege = T_KERNEL,
+      .text_region_base = (uint32_t *)ENERGOS_RAMFUNC_KERNEL_BASE,
+      .text_region_size_field = pMpu_Size_Field(ENERGOS_RAMFUNC_KERNEL_SIZE),
+      .data_region_base = (uint32_t *)ENERGOS_SRAM_BASE,
+      .data_region_size_field = pMpu_Size_Field(ENERGOS_SRAM_KERNEL_SIZE),
+      .guard_base =
+          (uint32_t *)(ENERGOS_RAMFUNC_KERNEL_BASE - GUARD_REGION_SIZE),
+  };
+  test_current_task = &loader;
+  // Thumb: movs r0, #42; bx lr. No Flash controller access in QEMU.
+  *loader.text_region_base = 0x4770202Au;
+  Mpu_Set_Region(MPU_REGION_KERNEL_RAM, ENERGOS_SRAM_BASE, MPU_KERNEL_RAM_RASR);
+  pSet_Current_Task_Context();
+  TEST_CHECK(Region_Attributes(4) == MPU_KERNEL_RAM_RASR);
+  TEST_CHECK(Region_Attributes(5) ==
+             MPU_RASR_VALUE(loader.text_region_size_field, MPU_AP_PRIV_RO, 0u));
+  TEST_CHECK((MPU->RBAR & MPU_RBAR_ADDR_Msk) == ENERGOS_RAMFUNC_KERNEL_BASE);
+
+  // The QEMU harness uses the default map for its own code and MSP.
+  MPU->CTRL = MPU_CTRL_PRIVDEFENA_Msk | MPU_CTRL_ENABLE_Msk;
+  __DSB();
+  __ISB();
+  uint32_t (*probe)(void) =
+      (uint32_t (*)(void))(ENERGOS_RAMFUNC_KERNEL_BASE | 1u);
+  uint32_t result = probe();
+  loader.text_region_base = loader.data_region_base = 0;
+  loader.text_region_size_field = loader.data_region_size_field = 0;
+  pSet_Current_Task_Context();
+  TEST_CHECK(Region_Attributes(4) == 0 && Region_Attributes(5) == 0);
+  TEST_CHECK(Region_Attributes(2) == MPU_KERNEL_RAM_RASR);
+  MPU->CTRL = 0;
+  __DSB();
+  __ISB();
+  Write_Control(previous_control);
+  test_current_task = 0;
+  TEST_CHECK(result == 42);
+}
+
 static void Test_Privilege_SVC(test_svc_frame_t *frame) {
   (void)frame;
   test_current_task = &privilege_test_task;
@@ -96,6 +144,8 @@ static void Test_Privilege_SVC(test_svc_frame_t *frame) {
 
 static void Test_Task_Privilege_Control(void) {
   previous_control = Read_Control();
+  Test_Port_Set_SVC_Handler(Test_Ramfunc_SVC);
+  pSystem_Call(0);
   Test_Port_Set_SVC_Handler(Test_Privilege_SVC);
   pSystem_Call(0);
 

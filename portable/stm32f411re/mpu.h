@@ -10,21 +10,22 @@
 // MPU region numbers used by the STM32F411RE port.
 // Static regions (always mapped): boot (0), kernel text (1), kernel RAM (2),
 // peripherals (3) and the shared public user API (6). Per-task regions are
-// installed on every context switch: 4 = task text, 5 = task data and
+// installed on every context switch: 4 = task data, 5 = task text and
 // 7 = stack guard.
 //
 // The MPU runs without PRIVDEFENA (HAL_MPU_Enable(MPU_HARDFAULT_NMI)). Every
 // access, privileged or unprivileged, must be covered by an enabled region;
 // the Private Peripheral Bus is not checked by the MPU. Kernel tasks therefore
 // see kernel text/RAM and peripherals, but not user RAM or loadable slots.
-// When a kernel task must touch a static user object, region 5 can be used as
+// When a kernel task must touch a static user object, region 4 can be used as
 // a temporary privileged window (see pMpu_Open_User_RAM()).
 #define MPU_REGION_BOOT 0u
 #define MPU_REGION_KERNEL_TEXT 1u
 #define MPU_REGION_KERNEL_RAM 2u
 #define MPU_REGION_PERIPH 3u
-#define MPU_REGION_TASK_TEXT 4u
-#define MPU_REGION_TASK_DATA 5u
+// Executable RAM must override the loader's larger XN data region.
+#define MPU_REGION_TASK_DATA 4u
+#define MPU_REGION_TASK_TEXT 5u
 #define MPU_REGION_SHARED 6u
 #define MPU_REGION_GUARD 7u
 

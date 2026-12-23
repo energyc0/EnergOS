@@ -2,6 +2,8 @@
 
 /* Entry Point */
 ENTRY(Reset_Handler)
+/* Pull the driver from PORT_LIB even before the ENX loader is linked. */
+EXTERN(Flash_Reprogram_From_Ram)
 
 /* Specify the memory areas */
 MEMORY
@@ -11,15 +13,16 @@ MEMORY
   FLASH_USER_LOAD (rx) : ORIGIN = @ENERGOS_USER0_FLASH_BASE@, LENGTH = @ENERGOS_FLASH_USER_LOAD_SIZE@
   FLASH_USER (rx) : ORIGIN = @ENERGOS_USER3_FLASH_BASE@, LENGTH = @ENERGOS_USER3_FLASH_SIZE@
 
-  RAM_KERNEL (rw) : ORIGIN = @ENERGOS_SRAM_BASE@, LENGTH = @ENERGOS_SRAM_KERNEL_SIZE@
+  RAM_KERNEL (rw) : ORIGIN = @ENERGOS_SRAM_BASE@, LENGTH = @ENERGOS_RAMFUNC_KERNEL_BASE@ - @ENERGOS_SRAM_BASE@
+  RAMFUNC_KERNEL (rx) : ORIGIN = @ENERGOS_RAMFUNC_KERNEL_BASE@, LENGTH = @ENERGOS_RAMFUNC_KERNEL_SIZE@
   RAM_USER (rw) : ORIGIN = @ENERGOS_SRAM_USER_BASE@, LENGTH = @ENERGOS_SRAM_USER_SIZE@
 
   PERIPH (rw)    : ORIGIN = @ENERGOS_PERIPH_BASE@, LENGTH = @ENERGOS_PERIPH_SIZE@
   PRIV_PERIPH (rw) : ORIGIN = @ENERGOS_PRIV_PERIPH_BASE@, LENGTH = @ENERGOS_PRIV_PERIPH_SIZE@
 }
 
-/* Highest address of the user mode stack */
-_estack = ORIGIN(RAM_KERNEL) + LENGTH(RAM_KERNEL);    /* end of RAM */
+/* Reserve the top of kernel SRAM for the main/exception stack. */
+_estack = @ENERGOS_SRAM_KERNEL_END@;
 
 /* Define output sections */
 SECTIONS
@@ -241,13 +244,21 @@ SECTIONS
       . = ALIGN(4);
       __ramfunc_kernel_start__ = .;
 
-      *(.ramfunc_kernel)
-      *(.ramfunc_kernel.*)
+      KEEP(*(.ramfunc_kernel .ramfunc_kernel.*))
 
       . = ALIGN(4);
       __ramfunc_kernel_end__ = .;
-  } > RAM_KERNEL AT> FLASH_KERNEL
+  } > RAMFUNC_KERNEL AT> FLASH_KERNEL
 
+  ASSERT(LENGTH(RAMFUNC_KERNEL) >= 32 &&
+         (LENGTH(RAMFUNC_KERNEL) & (LENGTH(RAMFUNC_KERNEL) - 1)) == 0 &&
+         (ORIGIN(RAMFUNC_KERNEL) % LENGTH(RAMFUNC_KERNEL)) == 0,
+         "Invalid RAM function MPU region size or alignment")
+  ASSERT(SIZEOF(.ramfunc_kernel) > 0 &&
+         SIZEOF(.ramfunc_kernel) <= LENGTH(RAMFUNC_KERNEL),
+         "Missing or oversized kernel RAM functions")
+  ASSERT(ORIGIN(RAMFUNC_KERNEL) + LENGTH(RAMFUNC_KERNEL) <=
+         _estack - @ENERGOS_KERNEL_STACK_SIZE@, "RAM functions overlap MSP")
   __ramfunc_kernel_load__ = LOADADDR(.ramfunc_kernel);
 
 
@@ -258,7 +269,7 @@ SECTIONS
   __kernel_text_start = ORIGIN(FLASH_KERNEL);
   __kernel_text_end   = ORIGIN(FLASH_KERNEL) + LENGTH(FLASH_KERNEL);
   __kernel_ram_start  = ORIGIN(RAM_KERNEL);
-  __kernel_ram_end    = ORIGIN(RAM_KERNEL) + LENGTH(RAM_KERNEL);
+  __kernel_ram_end    = _estack;
 
   __user_text_start     = ORIGIN(FLASH_USER);
   __user_text_end     = ORIGIN(FLASH_USER) + LENGTH(FLASH_USER);

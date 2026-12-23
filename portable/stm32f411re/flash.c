@@ -1,7 +1,6 @@
 #include "flash.h"
 #include "memory_map.h"
-#include "stm32f411xe.h"
-#include "stm32f4xx_hal_flash.h"
+#include "stm32f4xx_hal.h"
 #include "user/typedefs.h"
 
 _Static_assert(
@@ -15,25 +14,23 @@ typedef struct {
   uint32_t size;
 } slot_flash_info_t;
 
-static const slot_flash_info_t slot_flash_info[] = {
-    [LOAD_SLOT0] = {ENERGOS_USER0_FLASH_BASE, FLASH_SECTOR_1,
-                    ENERGOS_USER0_FLASH_SIZE},
-    /* USER1 */
-    [LOAD_SLOT1] = {ENERGOS_USER1_FLASH_BASE, FLASH_SECTOR_2,
-                    ENERGOS_USER1_FLASH_SIZE},
-    /* USER2 */
-    [LOAD_SLOT2] = {ENERGOS_USER2_FLASH_BASE, FLASH_SECTOR_3,
-                    ENERGOS_USER2_FLASH_SIZE},
-    /* USER4 */
-    [LOAD_SLOT3] = {ENERGOS_USER4_FLASH_BASE, FLASH_SECTOR_6,
-                    ENERGOS_USER4_FLASH_SIZE},
-    /* USER5 */
-    [LOAD_SLOT4] = {ENERGOS_USER5_FLASH_BASE, FLASH_SECTOR_7,
-                    ENERGOS_USER5_FLASH_SIZE},
+static const slot_flash_info_t slot_flash_info[]
+    __attribute__((section(".ramfunc_kernel.rodata"))) = {
+        [LOAD_SLOT0] = {ENERGOS_USER0_FLASH_BASE, FLASH_SECTOR_1,
+                        ENERGOS_USER0_FLASH_SIZE},
+        /* USER1 */
+        [LOAD_SLOT1] = {ENERGOS_USER1_FLASH_BASE, FLASH_SECTOR_2,
+                        ENERGOS_USER1_FLASH_SIZE},
+        /* USER2 */
+        [LOAD_SLOT2] = {ENERGOS_USER2_FLASH_BASE, FLASH_SECTOR_3,
+                        ENERGOS_USER2_FLASH_SIZE},
+        /* USER4 */
+        [LOAD_SLOT3] = {ENERGOS_USER4_FLASH_BASE, FLASH_SECTOR_6,
+                        ENERGOS_USER4_FLASH_SIZE},
+        /* USER5 */
+        [LOAD_SLOT4] = {ENERGOS_USER5_FLASH_BASE, FLASH_SECTOR_7,
+                        ENERGOS_USER5_FLASH_SIZE},
 };
-
-#define FLASH_KEY1 0x45670123U
-#define FLASH_KEY2 0xCDEF89ABU
 
 RAMFUNC_KERNEL static inline void Flash_Wait_Busy(void) {
   while (FLASH->SR & FLASH_SR_BSY) {

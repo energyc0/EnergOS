@@ -8,8 +8,7 @@ MEMORY
 
 __stack_top = ORIGIN(RAM) + LENGTH(RAM);
 
-/* Addresses referenced by the MPU context-switch code. The QEMU tests never
- * enable the MPU, so these only need to be valid symbols. */
+/* Addresses referenced by the MPU context-switch code. */
 __kernel_text_start = ORIGIN(FLASH);
 __user_text_start = ORIGIN(FLASH) + 0x10000;
 

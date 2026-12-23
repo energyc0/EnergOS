@@ -192,17 +192,26 @@ Static MPU regions:
 
 Per-task regions installed on every context switch:
 
-- 4 — task text: monolithic user image (128 KiB) or a loadable program's
-  flash slot; disabled for kernel tasks;
-- 5 — task data: static user RAM (top three 8 KiB subregions disabled) or a
-  loadable program's data slot; disabled for kernel tasks;
-- 7 — stack guard: 256 bytes, no access.
+- 4 — task data, RW and XN. Static user tasks map user RAM with the top
+  three 8 KiB subregions disabled. Loadable tasks map their data slot.
+- 5 — task text, read-only and executable. User tasks map either the
+  monolithic image (128 KiB) or their flash slot.
+- 7 — stack guard, 256 bytes with no access.
 
-Kernel tasks use only the static kernel regions and therefore do not see user
-RAM or loadable slots. When privileged code running in a kernel task must
-touch a static user object (initializing a user stack or detaching a user event
-in the reaper), region 5 temporarily maps static user RAM with privileged-only
-access and restores the previous mapping afterwards.
+Ordinary kernel tasks disable regions 4 and 5. The port temporarily uses
+region 4 for privileged access to static user RAM during stack initialization
+and event cleanup, then restores the previous mapping.
+
+At reset the firmware copies `.ramfunc_kernel` from Flash to the 2 KiB
+window at `0x2000E800`, immediately below the 4 KiB main stack. To execute
+the Flash driver, create a `T_KERNEL` task via `Task_Create_With_Region`.
+Use `ENERGOS_RAMFUNC_KERNEL_BASE` and `pMpu_Size_Field(ENERGOS_RAMFUNC_KERNEL_SIZE)`
+for text and `ENERGOS_SRAM_BASE` and `pMpu_Size_Field(ENERGOS_SRAM_KERNEL_SIZE)`
+for data. The privileged read-only executable region 5 takes priority
+over region 4, which covers all 64 KiB of kernel SRAM as RW and XN.
+The scheduler reinstalls both regions on each context switch.
+The ENX loader is still outside the firmware build. The driver requires
+a separate writable mapping for the target Flash slot before programming.
 
 Flash layout:
 

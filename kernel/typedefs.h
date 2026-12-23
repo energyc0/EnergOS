@@ -13,6 +13,6 @@ typedef struct spinlock {
 
 #define EOS_ERR_TO_UINT32(error) ((uint32_t)(eos_err_code_t)(error))
 
-#define RAMFUNC __attribute__((section(".ramfunc")))
-
+#define RAMFUNC_KERNEL __attribute__((section(".ramfunc_kernel")))
+#define RAMFUNC_USER __attribute__((section(".ramfunc_user")))
 #endif

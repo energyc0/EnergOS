@@ -236,16 +236,20 @@ SECTIONS
     __user_bss_end__ = .;
   } >RAM_USER
 
-  /* User_heap_stack section, used to check that there is enough RAM left */
-  /*._user_heap_stack :
+  .ramfunc_kernel :
   {
-    . = ALIGN(4);
-    PROVIDE ( end = . );
-    PROVIDE ( _end = . );
-    . = . + _Min_Heap_Size;
-    . = . + _Min_Stack_Size;
-    . = ALIGN(4);
-  } >RAM */
+      . = ALIGN(4);
+      __ramfunc_kernel_start__ = .;
+
+      *(.ramfunc_kernel)
+      *(.ramfunc_kernel.*)
+
+      . = ALIGN(4);
+      __ramfunc_kernel_end__ = .;
+  } > RAM_KERNEL AT> FLASH_KERNEL
+
+  __ramfunc_kernel_load__ = LOADADDR(.ramfunc_kernel);
+
 
   
   __boot_text_start   = ORIGIN(FLASH_BOOT);

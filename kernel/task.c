@@ -299,42 +299,28 @@ void Task_Release_Scheduler_Locks(task_t *task) {
 }
 
 void Scheduler_Switch(void) {
-  // PendSV cannot wait on a mutex held by the task it just preempted. A dead
-  // owner is transferred to us and reported as S_DEADTASK.
-  sync_result_t lock_result = Kernel_Mutex_Try_Lock(&tasks_mutex);
-  if (lock_result != S_SUCCESS && lock_result != S_DEADTASK) return;
-  if (task_count == 0) {
-    Kernel_Mutex_Unlock(&tasks_mutex);
-    return;
-  }
-
   task_t *previous_task = current_task;
   uint32_t start = current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
+  critical_state_t state = Enter_Critical();
   for (uint32_t i = 0; i < NTASKS; i++) {
     uint32_t idx = (start + i) % NTASKS;
     if (tasks[idx].state == T_UNUSED || tasks[idx].state == T_ZOMBIE) continue;
 
-    Kernel_Mutex_Lock(&tasks[idx].task_mutex);
     if (tasks[idx].state == T_READY) {
       task_t *next_task = &tasks[idx];
       if (current_task && current_task->state == T_RUNNING)
         current_task->state = T_READY;
       next_task->state = T_RUNNING;
 
-      critical_state_t state = Enter_Critical();
-      Kernel_Mutex_Unlock(&next_task->task_mutex);
-      Kernel_Mutex_Unlock(&tasks_mutex);
       current_task = next_task;
       if (previous_task && previous_task != next_task &&
           previous_task->state == T_UNUSED) {
         Slab_Free(&tasks_slab, previous_task);
       }
-      Exit_Critical(state);
-      return;
+      break;
     }
-    Kernel_Mutex_Unlock(&tasks[idx].task_mutex);
   }
-  Kernel_Mutex_Unlock(&tasks_mutex);
+  Exit_Critical(state);
 }
 
 void Scheduler_Start(void) {

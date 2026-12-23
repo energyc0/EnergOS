@@ -1,13 +1,42 @@
 #include "executable.h"
 #include "flash.h"
+#include "irq.h"
 #include "kernel/fd.h"
 #include <stddef.h>
+#include <stdint.h>
 #include "kernel_config.h"
+#include "scheduler.h"
 #include "user/syscall.h"
 #include "user/typedefs.h"
 #include "util/crc32.h"
 
-static eos_err_code_t Read_Exact(int fd, void *buffer, size_t size) {
+typedef enum {
+  ENX_LOAD_INIT,
+  ENX_LOAD_VALIDATE,
+  ENX_LOAD_ERASE,
+  ENX_LOAD_READ,
+  ENX_LOAD_PROGRAM,
+  ENX_LOAD_DONE,
+  ENX_LOAD_FAILED
+} enx_load_state_t;
+
+typedef struct {
+  int fd;
+  user_slot_t slot;
+
+  struct enx_header header;
+
+  size_t file_size;
+  size_t progress;
+
+  enx_load_state_t state;
+  eos_err_code_t error;
+
+  uint8_t buffer[ENX_LOAD_BUFFER_SIZE] __attribute__((aligned(4)));
+} enx_loader_context_t;
+
+RAMFUNC_KERNEL static eos_err_code_t Read_Exact(int fd, void *buffer,
+                                                size_t size) {
   uint8_t *ptr = (uint8_t *)buffer;
 
   while (size > 0) {
@@ -23,9 +52,7 @@ static eos_err_code_t Read_Exact(int fd, void *buffer, size_t size) {
 }
 
 static eos_err_code_t Check_CRC(int fd, const struct enx_header *header,
-                                size_t file_size) {
-  uint8_t buffer[ENX_LOAD_BUFFER_SIZE];
-
+                                uint8_t *buffer, size_t size) {
   const size_t crc_offset = offsetof(struct enx_header, crc32);
 
   uint32_t crc = 0xFFFFFFFFU;
@@ -36,12 +63,12 @@ static eos_err_code_t Check_CRC(int fd, const struct enx_header *header,
    * crc32 is the last field of enx_header.
    * Therefore, continue directly with the file payload.
    */
-  size_t remaining = file_size - sizeof(struct enx_header);
+  size_t remaining = header->image_size - sizeof(struct enx_header);
 
   while (remaining > 0) {
     size_t chunk = remaining;
 
-    if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
+    if (chunk > size) chunk = size;
 
     eos_err_code_t err = Read_Exact(fd, buffer, chunk);
 
@@ -59,37 +86,98 @@ static eos_err_code_t Check_CRC(int fd, const struct enx_header *header,
   return EOS_ERR_OK;
 }
 
-eos_err_code_t ENX_Load(int fd) {
+RAMFUNC_KERNEL static eos_err_code_t ENX_Is_Header_Valid(
+    size_t file_size, struct enx_header *header) {
+  /*
+   * Validate header.
+   */
+  if (header->magic_number != EXECUTABLE_MAGIC_NUMBER)
+    return EOS_ERR_INVALID_ARGUMENT;
+
+  if ((header->flags & ENX_FL_MASK) != header->flags) return EOS_ERR_BAD_HANDLE;
+
+  if (header->image_size !=
+          header->data_size + header->text_size + sizeof(*header) ||
+      header->image_size != file_size)
+    return EOS_ERR_INVALID_ARGUMENT;
+
+  return EOS_ERR_OK;
+}
+
+// Writes header data to the pointer, checks header validity and returns
+// eos_err_code_t
+RAMFUNC_KERNEL static eos_err_code_t ENX_Load_Valid_Header(
+    int fd, struct enx_header *header) {
   if (fd < 0) return EOS_ERR_BAD_FD;
 
   if (Get_Type_Fd(fd) != FD_TYPE_FILE) return EOS_ERR_BAD_FD;
 
   size_t file_size = Size_Fd(fd);
 
-  if (file_size < sizeof(struct enx_header)) return EOS_ERR_INVALID_ARGUMENT;
+  if (file_size < sizeof(*header)) return EOS_ERR_BAD_HANDLE;
 
-  struct enx_header header;
-
-  eos_err_code_t err = Read_Exact(fd, &header, sizeof(header));
+  eos_err_code_t err = Read_Exact(fd, &header, sizeof(*header));
 
   if (err != EOS_ERR_OK) return err;
 
-  /*
-   * Validate header.
-   */
-  if (header.magic_number != EXECUTABLE_MAGIC_NUMBER)
-    return EOS_ERR_INVALID_ARGUMENT;
+  return ENX_Is_Header_Valid(file_size, header);
+}
 
-  if ((header.flags & ENX_FL_MASK) != header.flags) return EOS_ERR_BAD_HANDLE;
+RAMFUNC_KERNEL static void ENX_Loader_Task(void *arg) {
+  enx_loader_context_t *ctx = arg;
+  if (ctx == 0) return;
 
-  if (header.image_size != file_size) return EOS_ERR_INVALID_ARGUMENT;
+  while (ctx->state != ENX_LOAD_DONE && ctx->state != ENX_LOAD_FAILED) {
+    switch (ctx->state) {
+      case ENX_LOAD_INIT: {
+        ctx->state = ENX_LOAD_VALIDATE;
+        break;
+      }
+      case ENX_LOAD_VALIDATE: {
+        if ((ctx->error = ENX_Load_Valid_Header(ctx->fd, &ctx->header)) !=
+            EOS_ERR_OK)
+          ctx->state = ENX_LOAD_FAILED;
+        break;
+      }
+      case ENX_LOAD_ERASE: {
+        critical_state_t state = Enter_Critical();
+        if ((ctx->error = Flash_Erase_From_Ram(ctx->slot)) != EOS_ERR_OK)
+          ctx->state = ENX_LOAD_FAILED;
+        else
+          ctx->state = ENX_LOAD_READ;
+        Exit_Critical(state);
+        break;
+      }
+      case ENX_LOAD_READ: {
+        if ((ctx->error = Read_Exact(ctx->fd, ctx->buffer,
+                                     sizeof(ctx->buffer))) != EOS_ERR_OK)
+          ctx->state = ENX_LOAD_FAILED;
+        else
+          ctx->state = ENX_LOAD_PROGRAM;
+        break;
+      }
+      case ENX_LOAD_PROGRAM: {
+        critical_state_t state = Enter_Critical();
+        if ((ctx->error = Flash_Program_From_Ram(
+                 ctx->slot, ctx->progress, ctx->buffer, sizeof(ctx->buffer))) !=
+            EOS_ERR_OK)
+          ctx->state = ENX_LOAD_FAILED;
+        else if ((ctx->progress += sizeof(ctx->buffer)) == ctx->file_size)
+          ctx->state = ENX_LOAD_DONE;
+        Exit_Critical(state);
+        break;
+      }
+      default:
+        ctx->state = ENX_LOAD_FAILED;
+        break;
+    }
+  }
+}
 
-  if (header.image_size < sizeof(header)) return EOS_ERR_INVALID_ARGUMENT;
-
-  size_t payload_size = header.image_size - sizeof(header);
-
-  if (header.text_size > payload_size) return EOS_ERR_INVALID_ARGUMENT;
-
+eos_err_code_t ENX_Load(int fd, user_slot_t slot) {
+  struct enx_header header;
+  eos_err_code_t err = ENX_Load_Valid_Header(fd, &header);
+  if (err) return err;
   /*
    * Check CRC before modifying FLASH.
    */
@@ -106,7 +194,6 @@ eos_err_code_t ENX_Load(int fd) {
   /*
    * CRC is valid. FLASH can now be modified.
    */
-  user_slot_t slot = LOAD_SLOT0;
 
   err = Flash_Erase_From_Ram(slot);
 
@@ -138,4 +225,12 @@ eos_err_code_t ENX_Load(int fd) {
   }
 
   return EOS_ERR_OK;
+}
+
+eos_err_code_t ENX_Load_Async(int fd, user_slot_t slot, tid_t *tid) {
+  if (tid == NULL) {
+    return EOS_ERR_INVALID_ARGUMENT;
+  }
+
+  tid_t loaded_tid = Task_Create("
 }

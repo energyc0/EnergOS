@@ -58,6 +58,38 @@ extern uint32_t __periph_end;
 extern uint32_t __priv_periph_start;
 extern uint32_t __priv_periph_end;
 
+extern uint32_t __ramfunc_kernel_load__;
+extern uint32_t __ramfunc_kernel_start__;
+extern uint32_t __ramfunc_kernel_end__;
+
+static void Init_Ramfunc(void) {
+  uint8_t *load_addr = (uint8_t *)&__ramfunc_kernel_load__;
+  uint8_t *start = (uint8_t *)&__ramfunc_kernel_start__;
+  uint8_t *end = (uint8_t *)&__ramfunc_kernel_end__;
+
+  // NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+  memcpy(load_addr, start, end - start);
+  // NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+}
+
+static void Init_Data(void) {
+  // NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+  memcpy(&_kernel_sdata, &_sikerneldata,
+         (char *)&_kernel_edata - (char *)&_kernel_sdata);
+  memcpy(&_user_sdata, &_siuserdata,
+         (char *)&_user_edata - (char *)&_user_sdata);
+  // NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+}
+
+static void Init_Bss(void) {
+  // NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+  memset(&__kernel_bss_start__, 0,
+         (char *)&__kernel_bss_end__ - (char *)&__kernel_bss_start__);
+  memset(&__user_bss_start__, 0,
+         (char *)&__user_bss_end__ - (char *)&__user_bss_start__);
+  // NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+}
+
 static void GPIO_Init(void) {
   GPIO_InitTypeDef gpio_init_struct = {0};
 
@@ -107,15 +139,9 @@ void Init_MPU(void) {
 }
 
 void Reset_Handler() {
-  // NOLINTBEGIN(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-  memcpy(&_kernel_sdata, &_sikerneldata,
-         (char*)&_kernel_edata - (char*)&_kernel_sdata);
-  memcpy(&_user_sdata, &_siuserdata, (char*)&_user_edata - (char*)&_user_sdata);
-  memset(&__kernel_bss_start__, 0,
-         (char*)&__kernel_bss_end__ - (char*)&__kernel_bss_start__);
-  memset(&__user_bss_start__, 0,
-         (char*)&__user_bss_end__ - (char*)&__user_bss_start__);
-  // NOLINTEND(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+  Init_Data();
+  Init_Bss();
+  Init_Ramfunc();
 
   kassert(HAL_Init() == HAL_OK);
   GPIO_Init();
@@ -127,19 +153,19 @@ void Reset_Handler() {
   while (1);
 }
 
-__attribute__((section(".isr_vector"))) const uint32_t* isr_vector[101] = {
-    [0] = (uint32_t*)&_estack,
-    [1] = (uint32_t*)Reset_Handler,
-    [4] = (uint32_t*)MemFault_Handler,
-    [3] = (uint32_t*)HardFault_Handler,
-    [11] = (uint32_t*)SVC_Handler,
-    [14] = (uint32_t*)PendSV_Handler,
-    [15] = (uint32_t*)SysTick_Handler,
-    [32] = (uint32_t*)DMA1_Stream5_IRQHandler,
-    [33] = (uint32_t*)DMA1_Stream6_IRQHandler,
-    [53] = (uint32_t*)USART1_IRQHandler,
-    [54] = (uint32_t*)USART2_IRQHandler,
-    [74] = (uint32_t*)DMA2_Stream2_IRQHandler,
-    [86] = (uint32_t*)DMA2_Stream7_IRQHandler,
+__attribute__((section(".isr_vector"))) const uint32_t *isr_vector[101] = {
+    [0] = (uint32_t *)&_estack,
+    [1] = (uint32_t *)Reset_Handler,
+    [4] = (uint32_t *)MemFault_Handler,
+    [3] = (uint32_t *)HardFault_Handler,
+    [11] = (uint32_t *)SVC_Handler,
+    [14] = (uint32_t *)PendSV_Handler,
+    [15] = (uint32_t *)SysTick_Handler,
+    [32] = (uint32_t *)DMA1_Stream5_IRQHandler,
+    [33] = (uint32_t *)DMA1_Stream6_IRQHandler,
+    [53] = (uint32_t *)USART1_IRQHandler,
+    [54] = (uint32_t *)USART2_IRQHandler,
+    [74] = (uint32_t *)DMA2_Stream2_IRQHandler,
+    [86] = (uint32_t *)DMA2_Stream7_IRQHandler,
 
 };

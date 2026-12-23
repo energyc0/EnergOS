@@ -2,7 +2,8 @@
 #define EXECUTABLE_H
 
 #include <stdint.h>
-#include "fs.h"
+#include "flash.h"
+#include "user/typedefs.h"
 
 #define EXECUTABLE_MAGIC_NUMBER 0xB0BED123
 
@@ -37,13 +38,18 @@ struct enx_header {
   uint32_t bss_size;
   uint32_t stack_size;
 
+  // total amount for .text, .rodata and .data + header size
+  // total file size
   uint32_t image_size;
   // CRC32 for the data and the header without crc32 field.
   // Use CRC-32-IEEE 802.3. Example in util/crc32.c.
+  // Must always be the last header's member
   uint32_t crc32;
 } __attribute__((packed));
 
 // The code is executed in privileged space.
-eos_err_code_t ENX_Load(int fd);
+eos_err_code_t ENX_Load(int fd, user_slot_t slot);
+
+eos_err_code_t ENX_Load_Async(int fd, user_slot_t slot, tid_t *tid);
 
 #endif

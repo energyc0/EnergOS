@@ -42,7 +42,7 @@ RAMFUNC static inline void Flash_Wait_Busy(void) {
 
 RAMFUNC eos_err_code_t Flash_Erase_From_Ram(user_slot_t slot) {
   if (slot >= ENERGOS_USER_SLOTS_COUNT) return EOS_ERR_EXIST;
-  const slot_flash_info_t* info = &slot_flash_info[slot];
+  const slot_flash_info_t *info = &slot_flash_info[slot];
 
   // Unlock FLASH
   FLASH->KEYR = FLASH_KEY1;
@@ -51,11 +51,11 @@ RAMFUNC eos_err_code_t Flash_Erase_From_Ram(user_slot_t slot) {
   Flash_Wait_Busy();
 
   // Clear PSIZE
-  FLASH->CR &= CR_PSIZE_MASK;
+  FLASH->CR &= ~FLASH_CR_PSIZE_Msk;
   // Set PSIZE
   FLASH->CR |= FLASH_PSIZE_BYTE;
   // Clear sector number
-  FLASH->CR &= FLASH_CR_SNB_Msk;
+  FLASH->CR &= ~FLASH_CR_SNB_Msk;
   // Set sector number
   FLASH->CR |= ((info->sector << FLASH_CR_SNB_Pos) & FLASH_CR_SNB_Msk);
   // Erase sector
@@ -83,70 +83,73 @@ RAMFUNC eos_err_code_t Flash_Erase_From_Ram(user_slot_t slot) {
 }
 
 RAMFUNC eos_err_code_t Flash_Program_From_Ram(user_slot_t slot, size_t offset,
-                                              uint8_t* data, size_t size) {
+                                              uint8_t *data, size_t size) {
   if (slot >= ENERGOS_USER_SLOTS_COUNT) return EOS_ERR_EXIST;
 
-  if (data == 0 || size == 0) return EOS_ERR_INVALID_ARGUMENT;
+  if (data == NULL || size == 0) return EOS_ERR_INVALID_ARGUMENT;
 
-  if (((uintptr_t)data & 3U) != 0U || (offset & 3U) != 0U) {
+  if (((uintptr_t)data & 3U) != 0U || (offset & 3U) != 0U ||
+      (size & 3U) != 0U) {
     return EOS_ERR_INVALID_ARGUMENT;
   }
 
-  const slot_flash_info_t* info = &slot_flash_info[slot];
-  if (size > info->size || offset >= info->size ||
-      (info->size - offset < size)) {
-    return EOS_ERR_NO_MEM;
-  }
+  /*
+   * Copy metadata before touching FLASH.
+   * Do not read slot_flash_info while FLASH is busy.
+   */
+  uint32_t base = slot_flash_info[slot].base;
+  uint32_t slot_size = slot_flash_info[slot].size;
 
-  // Unlock FLASH
+  if (offset > slot_size || size > slot_size - offset) return EOS_ERR_NO_MEM;
+
+  uint32_t addr = base + (uint32_t)offset;
+  const uint32_t *src = (const uint32_t *)data;
+  size_t words = size / 4U;
+
+  /* Unlock FLASH */
   FLASH->KEYR = FLASH_KEY1;
   FLASH->KEYR = FLASH_KEY2;
 
   Flash_Wait_Busy();
 
-  // Clear PSIZE
-  FLASH->CR &= CR_PSIZE_MASK;
-  // Set PSIZE 32bits
-  FLASH->CR |= FLASH_PSIZE_WORD;
-  // Clear sector number
-  FLASH->CR &= FLASH_CR_SNB_Msk;
-  // Set sector number
-  FLASH->CR |= ((info->sector << FLASH_CR_SNB_Pos) & FLASH_CR_SNB_Msk);
-  // Program sector
-  FLASH->CR |= FLASH_CR_PG;
+  /* Clear stale error flags */
+  FLASH->SR = FLASH_SR_PGSERR | FLASH_SR_PGAERR | FLASH_SR_WRPERR |
+              FLASH_SR_OPERR | FLASH_SR_EOP;
 
-  uint32_t addr = info->base + offset / 4;
-  const uint32_t* src = (const uint32_t*)data;
-  size_t words = size / 4U;
+  /* Configure programming mode */
+  FLASH->CR &= ~(FLASH_CR_PSIZE_Msk | FLASH_CR_SNB_Msk | FLASH_CR_SER);
+
+  FLASH->CR |= FLASH_PSIZE_WORD;
+  FLASH->CR |= FLASH_CR_PG;
 
   for (size_t i = 0; i < words; i++) {
     Flash_Wait_Busy();
 
-    *(volatile uint32_t*)addr = src[i];
+    *(volatile uint32_t *)addr = src[i];
 
     Flash_Wait_Busy();
 
-    // Check errors
     uint32_t sr = FLASH->SR;
+
     if (sr & (FLASH_SR_PGSERR | FLASH_SR_PGAERR | FLASH_SR_WRPERR |
               FLASH_SR_OPERR)) {
+      FLASH->CR &= ~FLASH_CR_PG;
       FLASH->SR = sr;
       FLASH->CR |= FLASH_CR_LOCK;
+
       return EOS_ERR_IO;
     }
 
     addr += 4U;
   }
 
-  // Reset program mode
   FLASH->CR &= ~FLASH_CR_PG;
-  // Lock FLASH
   FLASH->CR |= FLASH_CR_LOCK;
 
   return EOS_ERR_OK;
 }
 
-RAMFUNC eos_err_code_t Flash_Reprogram_From_Ram(user_slot_t slot, uint8_t* data,
+RAMFUNC eos_err_code_t Flash_Reprogram_From_Ram(user_slot_t slot, uint8_t *data,
                                                 size_t size) {
   eos_err_code_t ret = Flash_Erase_From_Ram(slot);
   if (ret != EOS_ERR_OK) return ret;

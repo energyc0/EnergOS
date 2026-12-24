@@ -93,6 +93,34 @@ static void Test_Argument_Calls(void) {
   TEST_CHECK(captured_args[1] == (uint32_t)entry);
   TEST_CHECK(captured_args[2] == (uint32_t)&parameter);
 
+  TEST_CHECK(Execute(name, entry, &parameter, EXECUTE_FLAG_NONE) == 19);
+  TEST_CHECK(captured_syscall == SYSCALL_EXECUTE && SYSCALL_EXECUTE == 27);
+  TEST_CHECK(captured_args[0] == (uint32_t)name);
+  TEST_CHECK(captured_args[1] == (uint32_t)entry);
+  TEST_CHECK(captured_args[2] == (uint32_t)&parameter);
+  TEST_CHECK(captured_args[3] == EXECUTE_FLAG_NONE);
+
+  TEST_CHECK(SYSCALL_EXECUTE_FILE == 26);
+  TEST_CHECK(Execute_File(path, LOAD_SLOT2, EXECUTE_FLAG_NONE) ==
+             (int32_t)result);
+  TEST_CHECK(captured_syscall == SYSCALL_EXECUTE_FILE);
+  TEST_CHECK(captured_args[0] == (uint32_t)path);
+  TEST_CHECK(captured_args[1] == LOAD_SLOT2);
+  TEST_CHECK(captured_args[2] == EXECUTE_FLAG_NONE);
+
+  result = (uint32_t)EOS_ERR_BUSY;
+  TEST_CHECK(Execute(name, entry, &parameter, EXECUTE_FLAG_REPLACE) ==
+             EOS_ERR_BUSY);
+  TEST_CHECK(captured_syscall == SYSCALL_EXECUTE);
+  TEST_CHECK(captured_args[3] == EXECUTE_FLAG_REPLACE);
+  TEST_CHECK(Execute_File(path, LOAD_SLOT0, EXECUTE_FLAG_REPLACE) ==
+             EOS_ERR_BUSY);
+  TEST_CHECK(captured_syscall == SYSCALL_EXECUTE_FILE);
+  TEST_CHECK(captured_args[0] == (uint32_t)path);
+  TEST_CHECK(captured_args[1] == LOAD_SLOT0);
+  TEST_CHECK(captured_args[2] == EXECUTE_FLAG_REPLACE);
+  result = 19;
+
   TEST_CHECK(Read(3, buffer, sizeof(buffer)) == result);
   TEST_CHECK(captured_syscall == SYSCALL_READ);
   TEST_CHECK(captured_args[0] == 3 && captured_args[1] == (uint32_t)buffer);

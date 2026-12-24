@@ -5,8 +5,6 @@
 #include <stdint.h>
 #include "user/typedefs.h"
 
-/* All the syscalls return 0 on failure */
-
 // Return execution to another task.
 void Yield(void);
 
@@ -19,10 +17,13 @@ void Exit(void);
 // it.
 tid_t Create(const char *name, void (*entry)(void *param), void *param);
 
-// Request execution of an ENX image. Returns a new TID or a negative error.
-// A successful EXECUTE_FLAG_REPLACE does not return.
-int32_t Execute(const char *filename, user_slot_t slot,
+// Both execution calls currently return EOS_ERR_ERROR.
+// Release held synchronization primitives before requesting replacement.
+// A successful replacement keeps the caller's TID and does not return.
+int32_t Execute(const char *name, void (*entry)(void *param), void *param,
                 enum execute_flag_bits_t flag_bits);
+int32_t Execute_File(const char *filename, user_slot_t slot,
+                     enum execute_flag_bits_t flag_bits);
 
 void Print_Task_List(void);
 

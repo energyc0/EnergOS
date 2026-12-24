@@ -479,8 +479,21 @@ static void Test_Sleep_Syscall(void) {
   TEST_CHECK(captured_sleep_ticks == 7);
 }
 
+static void Test_Execution_Stubs(void) {
+  uint32_t result = 0;
+  current_task.state = T_RUNNING;
+  Syscall_Handler(SYSCALL_EXECUTE, 0, 0, 0, EXECUTE_FLAG_REPLACE, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_ERROR);
+  result = 0;
+  Syscall_Handler(SYSCALL_EXECUTE_FILE, 0, LOAD_SLOT0, EXECUTE_FLAG_NONE, 0,
+                  &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_ERROR);
+  TEST_CHECK(current_task.state == T_RUNNING && fs_open_calls == 0);
+}
+
 int main(void) {
   current_task.tid = 5;
+  Test_Execution_Stubs();
   Test_Open_Path_Bounds();
   Test_Read_Write_Ranges();
   Test_Synchronization_Pointer_Range();

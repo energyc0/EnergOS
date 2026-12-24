@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.31)
+project(enx_sdk C ASM)
+add_subdirectory(../../sdk "${CMAKE_BINARY_DIR}/sdk")
+add_executable(user_image.elf image.c)
+energos_add_loadable_program(user_image.elf USER USER1)
+add_executable(kernel_image.elf image.c)
+energos_add_loadable_program(kernel_image.elf PRIV USER2)

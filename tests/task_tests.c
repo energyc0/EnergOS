@@ -27,6 +27,21 @@ void Reaper_Task_Init(void) {}
 void Reaper_Task_Enqueue(task_t *task) { (void)task; }
 void Fd_Release_Task(tid_t tid) { (void)tid; }
 
+static void Test_Replace_Errors(void) {
+  task_t *caller = current_task;
+  tid_t tid = caller->tid;
+  uint32_t *sp = caller->sp;
+  TEST_CHECK(Task_Replace(0, Entry, 0, T_KERNEL) == EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(Task_Replace("bad", 0, 0, T_KERNEL) == EOS_ERR_INVALID_ARGUMENT);
+  TEST_CHECK(Task_Replace("bad", Entry, 0, (enum task_privilege)2) ==
+             EOS_ERR_INVALID_ARGUMENT);
+  caller->privilege = T_USER;
+  TEST_CHECK(Task_Replace("bad", Entry, 0, T_KERNEL) == EOS_ERR_NOT_PERMITTED);
+  caller->privilege = T_KERNEL;
+  TEST_CHECK(current_task == caller && caller->tid == tid && caller->sp == sp);
+  TEST_CHECK(caller->state == T_RUNNING);
+}
+
 int main(void) {
   int parameter = 42;
   test_current_task.state = T_RUNNING;
@@ -76,5 +91,6 @@ int main(void) {
   tid_t reused_tid = Task_Create("reused", Entry, 0, T_USER);
   TEST_CHECK(reused_tid != 0 && Get_Task(reused_tid) == first);
 
+  Test_Replace_Errors();
   TEST_PASS("task tests passed");
 }

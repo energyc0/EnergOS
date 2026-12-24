@@ -144,6 +144,32 @@ cmake --build build --target minicom
 If the board is connected through a different device, change `MCU_DEVICE_FILE`
 in the toolchain file before configuring the project.
 
+## Task execution and replacement
+
+`Execute(name, entry, param, flags)` requests a task entry point.
+`Execute_File(filename, slot, flags)` requests an ENX file. Both system
+calls currently return `EOS_ERR_ERROR` without starting a task or writing
+Flash. Rebuild applications that used the old file-based `Execute` name.
+
+`EXECUTE_FLAG_NONE` selects a new task. `EXECUTE_FLAG_REPLACE` requests
+replacement of the caller.
+
+Kernel tasks can call `Task_Replace(name, entry, param, privilege)` directly
+in Thread mode with interrupts enabled. The arguments match `Task_Create`.
+PendSV rebuilds the caller's stack in the same task slot and keeps its TID.
+The replacement starts at `entry(param)` with the default MPU mappings for
+the requested privilege. The name is copied. Any object referenced by
+`param` must outlive the old stack and be accessible to the new task.
+Only errors return to the caller.
+
+**Release held mutexes and return semaphore permits before replacement.**
+The unchanged TID still owns its mutexes. Replacement does not report
+`S_DEADTASK`, wake waiters or restore semaphore counts. Waiters may remain
+blocked indefinitely.
+
+File descriptor and UART cleanup on replacement and the behavior of
+`Wait()` across replacement remain open issues.
+
 ## Tests
 
 The tests are compiled for Cortex-M4 and run with QEMU. The task and

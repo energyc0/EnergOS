@@ -71,6 +71,25 @@ static tid_t Syscall_Create(const char *name, void (*entry)(void *param),
   return Task_Create(name, entry, param, T_USER);
 }
 
+static int32_t Syscall_Execute(const char *name, void (*entry)(void *),
+                               void *param, enum execute_flag_bits_t flags) {
+  (void)name;
+  (void)entry;
+  (void)param;
+  (void)flags;
+  // TODO: Validate the task entry and prepare a fresh execution context.
+  return EOS_ERR_ERROR;
+}
+
+static int32_t Syscall_Execute_File(const char *filename, user_slot_t slot,
+                                    enum execute_flag_bits_t flags) {
+  (void)filename;
+  (void)slot;
+  (void)flags;
+  // TODO: Submit the ENX request before blocking the caller.
+  return EOS_ERR_ERROR;
+}
+
 static uint32_t Syscall_Wakeup(tid_t tid) {
   if (tid == 0) return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   Kernel_Mutex_Lock(&tasks_mutex);
@@ -273,6 +292,16 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
     case SYSCALL_CREATE:
       *ret = (uint32_t)Syscall_Create((const char *)arg0,
                                       (void (*)(void *))arg1, (void *)arg2);
+      break;
+    case SYSCALL_EXECUTE:
+      *ret = (uint32_t)Syscall_Execute((const char *)arg0,
+                                       (void (*)(void *))arg1, (void *)arg2,
+                                       (enum execute_flag_bits_t)arg3);
+      break;
+    case SYSCALL_EXECUTE_FILE:
+      *ret =
+          (uint32_t)Syscall_Execute_File((const char *)arg0, (user_slot_t)arg1,
+                                         (enum execute_flag_bits_t)arg2);
       break;
     case SYSCALL_SLEEP:
       Syscall_Sleep(arg0);

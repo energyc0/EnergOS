@@ -6,6 +6,20 @@
 /* Task identifier. Assigned monotonically and never reused. */
 typedef uint32_t tid_t;
 
+typedef enum {
+  LOAD_SLOT0 = 0,
+  LOAD_SLOT1 = 1,
+  LOAD_SLOT2 = 2,
+  LOAD_SLOT3 = 3,
+  LOAD_SLOT4 = 4,
+  LOAD_SLOT_COUNT
+} user_slot_t;
+
+enum execute_flag_bits_t {
+  EXECUTE_FLAG_NONE = 0,
+  EXECUTE_FLAG_REPLACE = 1u << 0,
+};
+
 typedef enum energos_err_code {
   EOS_ERR_ERROR = -1,
   EOS_ERR_OK = 0,

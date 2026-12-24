@@ -4,6 +4,7 @@
 build/
 build-test/
 .cache/
+AGENTS.md
 
 # Python
 __pycache__/

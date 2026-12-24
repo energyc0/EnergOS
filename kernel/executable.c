@@ -226,11 +226,3 @@ eos_err_code_t ENX_Load(int fd, user_slot_t slot) {
 
   return EOS_ERR_OK;
 }
-
-eos_err_code_t ENX_Load_Async(int fd, user_slot_t slot, tid_t *tid) {
-  if (tid == NULL) {
-    return EOS_ERR_INVALID_ARGUMENT;
-  }
-
-  tid_t loaded_tid = Task_Create("
-}

@@ -19,6 +19,11 @@ void Exit(void);
 // it.
 tid_t Create(const char *name, void (*entry)(void *param), void *param);
 
+// Request execution of an ENX image. Returns a new TID or a negative error.
+// A successful EXECUTE_FLAG_REPLACE does not return.
+int32_t Execute(const char *filename, user_slot_t slot,
+                enum execute_flag_bits_t flag_bits);
+
 void Print_Task_List(void);
 
 // Pause execution of the current task for a specified number of ticks.

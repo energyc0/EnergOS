@@ -12,6 +12,12 @@ tid_t Create(const char* name, void (*entry)(void* param), void* param) {
                            (uint32_t)param);
 }
 
+int32_t Execute(const char* filename, user_slot_t slot,
+                enum execute_flag_bits_t flag_bits) {
+  return (int32_t)pSystem_Call_Arg3(SYSCALL_EXECUTE, (uint32_t)filename,
+                                    (uint32_t)slot, (uint32_t)flag_bits);
+}
+
 void Print_Task_List(void) { pSystem_Call(SYSCALL_PRINT_TASKS); }
 
 void Sleep(uint32_t ticks) { pSystem_Call_Arg1(SYSCALL_SLEEP, ticks); }

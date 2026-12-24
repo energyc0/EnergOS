@@ -48,8 +48,6 @@ struct enx_header {
 } __attribute__((packed));
 
 // The code is executed in privileged space.
-eos_err_code_t ENX_Load(int fd, user_slot_t slot);
-
-eos_err_code_t ENX_Load_Async(int fd, user_slot_t slot, tid_t *tid);
+eos_err_code_t ENX_Load(const char* filename, user_slot_t slot);
 
 #endif

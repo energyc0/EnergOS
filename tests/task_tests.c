@@ -34,7 +34,6 @@ static void Test_Replace_Errors(void) {
   Task_Replace(0, Entry, 0, T_KERNEL);
   Task_Replace("bad", 0, 0, T_KERNEL);
   Task_Replace("bad", Entry, 0, (enum task_privilege)2);
-  Task_Replace("bad", Entry, 0, T_USER);
   caller->privilege = T_USER;
   Task_Replace("bad", Entry, 0, T_KERNEL);
   caller->privilege = T_KERNEL;

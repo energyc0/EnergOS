@@ -123,12 +123,20 @@ static eos_err_code_t Init_Task_Slab(void) {
   return EOS_ERR_OK;
 }
 
-static void Init_Task_Stack(task_t *task, void *param) {
+static void Set_Task_Stack(task_t *task) {
   size_t task_idx = (size_t)(task - tasks);
   uint32_t *stack_slot = (task->privilege == T_KERNEL)
                              ? kernel_tasks_stack[task_idx]
                              : user_tasks_stack[task_idx];
   task->stack_top = stack_slot + TASK_STACK_SLOT_SIZE;
+
+#ifdef USE_MPU
+  task->guard_base = stack_slot;
+#endif
+}
+
+static void Init_Task_Stack(task_t *task, void *param) {
+  Set_Task_Stack(task);
 
 #ifndef USE_MPU
   task->sp = pTask_Stack_Init(task->stack_top, task->entry, param,
@@ -136,8 +144,6 @@ static void Init_Task_Stack(task_t *task, void *param) {
 #else
   task->sp =
       pTask_Stack_Init(task->stack_top, task->entry, param, task->privilege);
-
-  task->guard_base = stack_slot;
 #endif
 }
 
@@ -255,12 +261,29 @@ void Task_Replace(const char *name, void (*entry)(void *param), void *param,
   if (privilege != T_USER && privilege != T_KERNEL) return;
 
   task_t *task = Get_Current_Task();
-  if (!task || task->state != T_RUNNING || task->privilege != privilege) return;
+  if (!task || task->state != T_RUNNING) return;
+  if (task->privilege == T_USER && privilege == T_KERNEL) return;
 
   critical_state_t state = Enter_Critical();
+  enum task_privilege previous_privilege = task->privilege;
+
   Init_Task_Context(task, name, entry, privilege);
-  pTask_Stack_Replace(task->stack_top, task->entry, param, privilege);
+
+  if (previous_privilege != privilege) {
+    Set_Task_Stack(task);
+
+#ifdef USE_MPU
+    task->text_region_base = NULL;
+    task->text_region_size_field = 0;
+    task->data_region_base = NULL;
+    task->data_region_size_field = 0;
+#endif
+
+    pSet_Current_Task_Context();
+  }
+
   Exit_Critical(state);
+  pTask_Stack_Replace(task->stack_top, task->entry, param, privilege);
 }
 
 void Kernel_Task_Sleep(uint32_t ticks) {

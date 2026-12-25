@@ -87,16 +87,58 @@ static void User_Replacement(void *param) {
   }
 }
 
+static task_t *kernel_caller;
+static uint32_t *old_top;
+static uint32_t *old_guard;
+
+// Inspect the registers before a C prologue can modify them.
+__attribute__((naked)) static void Check_User_Registers(
+    void *param __attribute__((unused))) {
+  __asm volatile(
+      "orr r1, r4, r5\n"
+      "orr r1, r1, r6\n"
+      "orr r1, r1, r7\n"
+      "orr r1, r1, r8\n"
+      "orr r1, r1, r9\n"
+      "orr r1, r1, r10\n"
+      "orrs r1, r1, r11\n"
+      "beq User_Entry\n"
+      "movs r0, #0\n"
+      "svc 0\n"
+      "b .");
+}
+
 static void Replace_From_SVC(test_svc_frame_t *frame) {
-  TEST_CHECK(Get_Current_Tid() == user_tid);
-  TEST_CHECK(current_task->privilege == T_USER);
+  task_t *task = current_task;
+  TEST_CHECK(task == kernel_caller && task->tid == user_tid);
+  TEST_CHECK(task->privilege == T_USER && task->state == T_RUNNING);
+  TEST_CHECK(task->stack_top != old_top && task->guard_base != old_guard);
+  TEST_CHECK(!task->text_region_base && !task->text_region_size_field);
+  TEST_CHECK(!task->data_region_base && !task->data_region_size_field);
+  if (user_replacements) TEST_CHECK(task->entry == User_Replacement);
   if (frame->r0 == SYSCALL_EXIT) {
     TEST_CHECK(user_replacements == 128);
     TEST_PASS("sync and kernel and user replacement passed");
   }
   TEST_CHECK(frame->r0 == SYSCALL_EXECUTE);
   Task_Replace("user", User_Replacement, &user_tid, T_USER);
-  TEST_CHECK(current_task->entry == User_Replacement);
+  TEST_CHECK(0);
+}
+
+static void Drop_Privilege_From_SVC(test_svc_frame_t *frame) {
+  TEST_CHECK(frame->r0 == SYSCALL_EXECUTE);
+  task_t *task = current_task;
+  TEST_CHECK(task->tid == user_tid && task->privilege == T_KERNEL);
+  kernel_caller = task;
+  old_top = task->stack_top;
+  old_guard = task->guard_base;
+  task->text_region_base = old_top;
+  task->data_region_base = old_top;
+  task->text_region_size_field = 7;
+  task->data_region_size_field = 7;
+  Test_Port_Set_SVC_Handler(Replace_From_SVC);
+  Task_Replace("user", Check_User_Registers, 0, T_USER);
+  TEST_CHECK(0);
 }
 
 static void Waiter_Task(void *param) {
@@ -123,8 +165,8 @@ static void Waiter_Task(void *param) {
 
   while (!exited_tid) pPend_Task_Switch();
   TEST_CHECK(exited_tid == original_tid && original_task->state == T_UNUSED);
-  Test_Port_Set_SVC_Handler(Replace_From_SVC);
-  user_tid = Task_Create("user", User_Entry, 0, T_USER);
+  Test_Port_Set_SVC_Handler(Drop_Privilege_From_SVC);
+  user_tid = Task_Create("kernel", User_Entry, 0, T_KERNEL);
   TEST_CHECK(user_tid != 0);
   while (1) pPend_Task_Switch();
 }
@@ -251,7 +293,7 @@ static void Test_Event_Immediate_Cases(void) {
   TEST_CHECK(Kernel_Event_Clear_Bits(&event, 0) == 0);
 }
 
-static uint32_t original_msp;
+extern uint32_t __stack_top;
 static unsigned replacements;
 static uint32_t *original_top;
 static uint32_t replacement_psp;
@@ -268,7 +310,7 @@ static void Replacement_Task(void *param) {
   __asm volatile("mrs %0, psp" : "=r"(psp));
   if (!replacements) replacement_psp = psp;
   TEST_CHECK(psp == replacement_psp && task->stack_top == original_top);
-  TEST_CHECK(Read_MSP() == original_msp);
+  TEST_CHECK(Read_MSP() == (uint32_t)&__stack_top);
   TEST_CHECK(param == &original_tid);
   TEST_CHECK(task == original_task && task->tid == original_tid);
   TEST_CHECK(Get_Task(original_tid) == task);
@@ -363,7 +405,6 @@ static void Owner_Task(void *param) {
   TEST_CHECK(wait_all_event_woken == 1);
   original_task = Get_Current_Task();
   original_tid = Get_Current_Tid();
-  original_msp = Read_MSP();
   original_top = original_task->stack_top;
   while (Task_Create("fill", Reuse_Entry, 0, T_KERNEL)) {
   }

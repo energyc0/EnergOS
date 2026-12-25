@@ -100,14 +100,16 @@ void pJump_Task(void) {}
 static unsigned entry_checks;
 static uintptr_t checked_entry;
 static unsigned replacements;
+static enum task_privilege expected_privilege;
 static const char kernel_name[] = "k";
 
 void Task_Replace(const char *name, void (*entry)(void *), void *param,
                   enum task_privilege privilege) {
   ++replacements;
   TEST_CHECK((const void *)name != test_user_ram);
-  TEST_CHECK(name != kernel_name && privilege == current_task.privilege);
-  TEST_CHECK(name[0] == (privilege == T_KERNEL ? 'k' : 'x') && name[1] == 0);
+  TEST_CHECK(name != kernel_name && privilege == expected_privilege);
+  TEST_CHECK(name[0] == (current_task.privilege == T_KERNEL ? 'k' : 'x'));
+  TEST_CHECK(name[1] == 0);
   TEST_CHECK((uintptr_t)entry == 0x1235u);
   TEST_CHECK(param == &test_user_ram[8]);
 }
@@ -504,6 +506,7 @@ static void Test_Execution(void) {
   uint32_t result = SYSCALL_EXECUTE;
   current_task.state = T_RUNNING;
   current_task.privilege = T_USER;
+  expected_privilege = T_USER;
   test_user_ram[0] = 'x';
   test_user_ram[1] = 0;
   uint32_t name = (uint32_t)test_user_ram;
@@ -515,10 +518,6 @@ static void Test_Execution(void) {
     TEST_CHECK(result == SYSCALL_EXECUTE);
     TEST_CHECK(current_task.state == T_RUNNING);
   }
-  current_task.privilege = T_KERNEL;
-  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, 0x100u, &result);
-  TEST_CHECK(entry_checks == 0 && replacements == 0);
-  current_task.privilege = T_USER;
   Syscall_Handler(SYSCALL_EXECUTE, name, 0x1234u, param, 0x100u, &result);
   TEST_CHECK(entry_checks == 1 && checked_entry == 0x1234u);
   Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, 0x100u, &result);
@@ -535,9 +534,14 @@ static void Test_Execution(void) {
   Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)unterminated, 0x1235u, param,
                   0x101u, &result);
   TEST_CHECK(replacements == 1);
+  expected_privilege = T_KERNEL;
   Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
                   0x101u, &result);
   TEST_CHECK(replacements == 2 && result == SYSCALL_EXECUTE);
+  expected_privilege = T_USER;
+  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
+                  0x100u, &result);
+  TEST_CHECK(replacements == 3 && result == SYSCALL_EXECUTE);
   current_task.privilege = T_USER;
   result = 0;
   Syscall_Handler(SYSCALL_EXECUTE_FILE, 0, LOAD_SLOT0, EXECUTE_FLAG_NONE, 0,

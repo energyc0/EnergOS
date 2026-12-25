@@ -85,10 +85,33 @@ pTask_Stack_Replace:
     mov r3, #0x01000000
     str r3, [r0, #28]      @ xPSR
 
-    msr psp, r0
+    @ Clear R4-R11
+    sub r0, r0, #36
+    movs r3, #0
+    str r3, [r0, #0]       @ R4
+    str r3, [r0, #4]       @ R5
+    str r3, [r0, #8]       @ R6
+    str r3, [r0, #12]      @ R7
+    str r3, [r0, #16]      @ R8
+    str r3, [r0, #20]      @ R9
+    str r3, [r0, #24]      @ R10
+    str r3, [r0, #28]      @ R11
+
+    ldr r3, =0xFFFFFFFD
+    str r3, [r0, #32]      @ EXC_RETURN
+
+    @ Update current_task->sp
+    ldr r1, =current_task
+    ldr r1, [r1]
+    str r0, [r1]
+
+    ldr r0, =0xE000ED08 @ Read VTOR to get the end of stack
+    ldr r0, [r0]
+    ldr r0, [r0]
+    msr msp, r0
     isb
 
-    bx lr
+    b pJump_Task
 
 .thumb_func
 .global pJump_Task

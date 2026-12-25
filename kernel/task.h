@@ -73,7 +73,8 @@ tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
                               size_t data_region_size_field);
 #endif
 
-// Replace the current task without changing its privilege, slot or TID.
+// Replace the current task while preserving its slot and TID.
+// Privilege elevation from T_USER to T_KERNEL is prohibited.
 // Must be called from the Execute syscall handler.
 // Both kernel and user tasks resume through exception return.
 // The name is copied. param must remain valid after the old stack is discarded.

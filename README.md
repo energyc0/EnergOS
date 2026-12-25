@@ -150,9 +150,9 @@ in the toolchain file before configuring the project.
 task through SVCall. Both kernel and user tasks must use this interface.
 The caller must run in Thread mode using PSP with interrupts enabled.
 
-Replacement requires `EXECUTE_FLAG_REPLACE` and matching privileges.
-Currently supported transitions are `T_KERNEL` to `T_KERNEL` and
-`T_USER` to `T_USER`.
+Replacement requires `EXECUTE_FLAG_REPLACE`.
+Kernel tasks can start both kernel and user tasks.
+User tasks cannot elevate their privileges.
 
 A successful call never returns. Returning indicates failure.
 
@@ -165,11 +165,13 @@ Use `Create()` to start a separate user task.
 `Execute_File(filename, slot, flags)` is not implemented yet and
 returns `EOS_ERR_ERROR` without writing Flash.
 
-The replacement preserves the task slot, TID and MPU mappings.
+The replacement preserves the task slot and TID.
+Dropping privileges switches to the user stack and updates MPU mappings.
 The stack is reinitialized before exception return.
 
 The name is copied. Objects referenced by `param` must outlive the old
-stack. Invalid arguments cause the function to return without replacing
+stack and be accessible to the replacement task.
+Invalid arguments cause the function to return without replacing
 the current task.
 
 **Release held mutexes and return semaphore permits before replacement.**

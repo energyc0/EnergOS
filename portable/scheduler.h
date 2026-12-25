@@ -22,10 +22,15 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param, enum task_privilege privilege);
 #endif
 
-// Build a new exception frame and update PSP.
+// Build a complete task context, reset MSP and resume the new task.
 // Must be called from the SVC handler.
-void pTask_Stack_Replace(uint32_t *stack_top, void (*entry)(void *param),
-                         void *param, enum task_privilege privilege);
+// Used when replacing a task with one another.
+_Noreturn void pTask_Stack_Replace(uint32_t *stack_top,
+                                   void (*entry)(void *param), void *param,
+                                   enum task_privilege privilege);
+
+// Apply the current task's MPU configuration and privilege level.
+void pSet_Current_Task_Context(void);
 
 void pScheduler_Init(void);
 void pStart_First_Task(void);

@@ -23,8 +23,6 @@ extern uint8_t __user_ram_end;
 extern uint8_t __user_text_start;
 extern uint8_t __user_text_end;
 
-extern void pSet_Current_Task_Context(void);
-
 static int Copy_User_String(char *dst, size_t dst_size, const char *src);
 
 static int Is_User_Range(const void *buf, size_t len, uintptr_t region_start,
@@ -83,7 +81,7 @@ static void Syscall_Execute(const char *name, void (*entry)(void *),
 
   task_t *task = Get_Current_Task();
   if (!task || task->state != T_RUNNING) return;
-  if (task->privilege != privilege) return;
+  if (task->privilege == T_USER && privilege == T_KERNEL) return;
   if (!(flags & EXECUTE_FLAG_REPLACE)) return;
   if (!pTask_Entry_Is_Valid(entry)) return;
 

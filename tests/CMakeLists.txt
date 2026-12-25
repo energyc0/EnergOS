@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 
+add_subdirectory(on_device)
+
 find_program(QEMU ${QEMU_SYSTEM})
 if(NOT QEMU)
     message(FATAL_ERROR "qemu-system-arm is required to run the tests")

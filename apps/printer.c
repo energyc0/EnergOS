@@ -42,5 +42,7 @@ void Printer(void* msg_and_time) {
       Wakeup(sleepy_task_id);
       Mutex_Unlock(&printer_mutex);
     }
+  } else {
+    Write_Str("msg_and_time is NULL\n");
   }
 }

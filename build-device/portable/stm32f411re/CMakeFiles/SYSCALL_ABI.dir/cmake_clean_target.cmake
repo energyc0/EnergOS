@@ -1,0 +1,3 @@
+file(REMOVE_RECURSE
+  "libSYSCALL_ABI.a"
+)

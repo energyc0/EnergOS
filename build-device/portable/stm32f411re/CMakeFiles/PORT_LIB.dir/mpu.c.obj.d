@@ -1,0 +1,20 @@
+portable/stm32f411re/CMakeFiles/PORT_LIB.dir/mpu.c.obj: \
+ /home/energyc0/programming/EnergOS/portable/stm32f411re/mpu.c \
+ /home/energyc0/programming/EnergOS/portable/stm32f411re/mpu.h \
+ /usr/lib/gcc/arm-none-eabi/14.2.1/include/stddef.h \
+ /usr/lib/gcc/arm-none-eabi/14.2.1/include/stdint.h \
+ /home/energyc0/programming/EnergOS/kernel/task.h \
+ /home/energyc0/programming/EnergOS/portable/kernel_config.h \
+ /home/energyc0/programming/EnergOS/portable/stm32f411re/portable_config.h \
+ /home/energyc0/programming/EnergOS/kernel/typedefs.h \
+ /home/energyc0/programming/EnergOS/user/typedefs.h \
+ /home/energyc0/programming/EnergOS/user/task_privilege.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f411xe.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/core_cm4.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/cmsis_version.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/cmsis_compiler.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/cmsis_gcc.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/mpu_armv7.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h \
+ /home/energyc0/programming/EnergOS/portable/scheduler.h \
+ /home/energyc0/programming/EnergOS/portable/kernel_config.h

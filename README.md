@@ -184,6 +184,12 @@ File descriptor and UART cleanup on replacement and the behavior of
 
 ## Tests
 
+With `BUILD_TESTING=ON`, `energos.elf` runs the [on-device tests](tests/on_device/README.md)
+from `Reset_Handler()` before the normal `main()` would run. The test image
+uses the production kernel, a RAM-backed LittleFS volume and the board LED.
+Read the result on USART2 at 115200 baud. Set `BUILD_TESTING=OFF` to build
+the normal firmware.
+
 The tests are compiled for Cortex-M4 and run with QEMU. The task and
 synchronization tests compile production kernel sources and redirect platform
 functions to the QEMU test port. The port test runs the real Cortex-M4 port

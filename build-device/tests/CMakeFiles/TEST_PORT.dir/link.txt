@@ -1,0 +1,2 @@
+/usr/bin/arm-none-eabi-ar qc libTEST_PORT.a CMakeFiles/TEST_PORT.dir/hardware/stm32f411re/startup.S.obj CMakeFiles/TEST_PORT.dir/hardware/test_port.c.obj
+/usr/bin/arm-none-eabi-ranlib libTEST_PORT.a

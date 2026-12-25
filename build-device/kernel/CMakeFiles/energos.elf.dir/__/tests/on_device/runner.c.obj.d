@@ -1,0 +1,34 @@
+kernel/CMakeFiles/energos.elf.dir/__/tests/on_device/runner.c.obj: \
+ /home/energyc0/programming/EnergOS/tests/on_device/runner.c \
+ /home/energyc0/programming/EnergOS/third_party/lfs_config.h \
+ /home/energyc0/programming/EnergOS/tests/on_device/test_support.h \
+ /usr/lib/gcc/arm-none-eabi/14.2.1/include/stdint.h \
+ /home/energyc0/programming/EnergOS/kernel/fd.h \
+ /usr/lib/gcc/arm-none-eabi/14.2.1/include/stddef.h \
+ /home/energyc0/programming/EnergOS/kernel/typedefs.h \
+ /home/energyc0/programming/EnergOS/portable/kernel_config.h \
+ /home/energyc0/programming/EnergOS/portable/stm32f411re/portable_config.h \
+ /home/energyc0/programming/EnergOS/user/typedefs.h \
+ /home/energyc0/programming/EnergOS/user/task_privilege.h \
+ /home/energyc0/programming/EnergOS/kernel/reaper.h \
+ /home/energyc0/programming/EnergOS/kernel/task.h \
+ /home/energyc0/programming/EnergOS/kernel/typedefs.h \
+ /home/energyc0/programming/EnergOS/kernel/sync.h \
+ /home/energyc0/programming/EnergOS/kernel/task.h \
+ /home/energyc0/programming/EnergOS/kernel/uart_queue.h \
+ /home/energyc0/programming/EnergOS/build-device/generated/memory_map.h \
+ /home/energyc0/programming/EnergOS/portable/stm32f411re/mpu.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f411xe.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/core_cm4.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/cmsis_version.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/cmsis_compiler.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/cmsis_gcc.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Core/Include/mpu_armv7.h \
+ /home/energyc0/programming/EnergOS/third_party/STM32CubeF4/Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h \
+ /home/energyc0/programming/EnergOS/portable/irq.h \
+ /home/energyc0/programming/EnergOS/portable/scheduler.h \
+ /home/energyc0/programming/EnergOS/portable/kernel_config.h \
+ /home/energyc0/programming/EnergOS/portable/time.h \
+ /home/energyc0/programming/EnergOS/portable/uart.h \
+ /home/energyc0/programming/EnergOS/user/syscall.h \
+ /home/energyc0/programming/EnergOS/util/string.h

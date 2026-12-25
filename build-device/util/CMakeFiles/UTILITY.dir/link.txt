@@ -1,0 +1,2 @@
+/usr/bin/arm-none-eabi-ar qc libUTILITY.a CMakeFiles/UTILITY.dir/util.c.obj CMakeFiles/UTILITY.dir/slab.c.obj CMakeFiles/UTILITY.dir/ring_buffer.c.obj CMakeFiles/UTILITY.dir/crc32.c.obj
+/usr/bin/arm-none-eabi-ranlib libUTILITY.a

@@ -5,8 +5,13 @@
 #include "test_support.h"
 #include "third_party/LittleFS/lfs.h"
 
+#ifdef ENERGOS_DEVICE_TEST
+#define BLOCK_SIZE 256u
+#define BLOCK_COUNT 10u
+#else
 #define BLOCK_SIZE 512u
 #define BLOCK_COUNT 32u
+#endif
 
 static int sync_error;
 static uint8_t storage[BLOCK_COUNT][BLOCK_SIZE];

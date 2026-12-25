@@ -382,6 +382,17 @@ static void Test_Synchronization_Pointer_Range(void) {
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
   TEST_CHECK(mutex_lock_calls == calls_before + 1);
 
+  uint32_t misaligned = (uintptr_t)&test_user_ram[17];
+  Syscall_Handler(SYSCALL_MUTEX_LOCK, misaligned, 0, 0, 0, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             mutex_lock_calls == calls_before + 1);
+  Syscall_Handler(SYSCALL_MUTEX_UNLOCK, misaligned, 0, 0, 0, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             mutex_unlock_calls == 1);
+  Syscall_Handler(SYSCALL_MUTEX_TRY_LOCK, misaligned, 0, 0, 0, &result);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
+             mutex_try_lock_calls == 1);
+
   Syscall_Handler(SYSCALL_MUTEX_LOCK, 0, 0, 0, 0, &result);
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              mutex_lock_calls == calls_before + 1);

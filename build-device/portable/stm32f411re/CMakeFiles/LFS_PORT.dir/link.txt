@@ -1,0 +1,2 @@
+/usr/bin/arm-none-eabi-ar qc libLFS_PORT.a CMakeFiles/LFS_PORT.dir/lfs_port.c.obj
+/usr/bin/arm-none-eabi-ranlib libLFS_PORT.a

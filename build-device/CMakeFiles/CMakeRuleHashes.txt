@@ -1,0 +1,5 @@
+# Hashes of file build rules.
+204873be41098d48f843cdf070c07f45 CMakeFiles/minicom
+7280808401ce48681453a9fbdf0c20c7 kernel/CMakeFiles/flash
+085aa911d73f959e123121aa21018126 kernel/CMakeFiles/gdb
+2ae6131d67a198c97282f24ba372aa12 portable/stm32f411re/CMakeFiles/debug_server

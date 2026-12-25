@@ -6,7 +6,11 @@
 #include "stm32f4xx_hal.h"
 #include "util/string.h"
 
+#ifdef BUILD_TESTING
+extern void On_Device_Tests(void);
+#else
 extern int main(void);
+#endif
 extern void PendSV_Handler(void);
 extern void SVC_Handler(void);
 extern int pSystem_Clock_Config(void);
@@ -61,6 +65,25 @@ extern uint32_t __priv_periph_end;
 extern uint32_t __ramfunc_kernel_load__;
 extern uint32_t __ramfunc_kernel_start__;
 extern uint32_t __ramfunc_kernel_end__;
+
+void Reset_Handler(void);
+
+__attribute__((section(".isr_vector"))) const uint32_t *isr_vector[101] = {
+    [0] = (uint32_t *)&_estack,
+    [1] = (uint32_t *)Reset_Handler,
+    [4] = (uint32_t *)MemFault_Handler,
+    [3] = (uint32_t *)HardFault_Handler,
+    [11] = (uint32_t *)SVC_Handler,
+    [14] = (uint32_t *)PendSV_Handler,
+    [15] = (uint32_t *)SysTick_Handler,
+    [32] = (uint32_t *)DMA1_Stream5_IRQHandler,
+    [33] = (uint32_t *)DMA1_Stream6_IRQHandler,
+    [53] = (uint32_t *)USART1_IRQHandler,
+    [54] = (uint32_t *)USART2_IRQHandler,
+    [74] = (uint32_t *)DMA2_Stream2_IRQHandler,
+    [86] = (uint32_t *)DMA2_Stream7_IRQHandler,
+
+};
 
 static void Init_Ramfunc(void) {
   uint8_t *load_addr = (uint8_t *)&__ramfunc_kernel_load__;
@@ -140,7 +163,7 @@ void Init_MPU(void) {
   HAL_MPU_Enable(MPU_HARDFAULT_NMI);
 }
 
-void Reset_Handler() {
+void Reset_Handler(void) {
   Init_Data();
   Init_Bss();
   Init_Ramfunc();
@@ -151,23 +174,15 @@ void Reset_Handler() {
   kassert(pUART_Init());
   Init_MPU();
 
+  // Change vector table position
+  SCB->VTOR = (uint32_t)isr_vector;
+  __DSB();
+  __ISB();
+
+#ifdef BUILD_TESTING
+  On_Device_Tests();
+#else
   main();
+#endif
   while (1);
 }
-
-__attribute__((section(".isr_vector"))) const uint32_t *isr_vector[101] = {
-    [0] = (uint32_t *)&_estack,
-    [1] = (uint32_t *)Reset_Handler,
-    [4] = (uint32_t *)MemFault_Handler,
-    [3] = (uint32_t *)HardFault_Handler,
-    [11] = (uint32_t *)SVC_Handler,
-    [14] = (uint32_t *)PendSV_Handler,
-    [15] = (uint32_t *)SysTick_Handler,
-    [32] = (uint32_t *)DMA1_Stream5_IRQHandler,
-    [33] = (uint32_t *)DMA1_Stream6_IRQHandler,
-    [53] = (uint32_t *)USART1_IRQHandler,
-    [54] = (uint32_t *)USART2_IRQHandler,
-    [74] = (uint32_t *)DMA2_Stream2_IRQHandler,
-    [86] = (uint32_t *)DMA2_Stream7_IRQHandler,
-
-};

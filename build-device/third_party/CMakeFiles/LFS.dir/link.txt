@@ -1,0 +1,2 @@
+/usr/bin/arm-none-eabi-ar qc libLFS.a CMakeFiles/LFS.dir/LittleFS/lfs.c.obj CMakeFiles/LFS.dir/LittleFS/lfs_util.c.obj
+/usr/bin/arm-none-eabi-ranlib libLFS.a

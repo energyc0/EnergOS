@@ -1,0 +1,22 @@
+#IncludeRegexLine: ^[ 	]*[#%][ 	]*(include|import)[ 	]*[<"]([^">]+)([">])
+
+#IncludeRegexScan: ^.*$
+
+#IncludeRegexComplain: ^$
+
+#IncludeRegexTransform: 
+
+/home/energyc0/programming/EnergOS/kernel/syscall_defs.h
+user/syscall_defs.h
+/home/energyc0/programming/EnergOS/kernel/user/syscall_defs.h
+
+/home/energyc0/programming/EnergOS/portable/stm32f411re/context_switch.S
+kernel/syscall_defs.h
+/home/energyc0/programming/EnergOS/portable/stm32f411re/kernel/syscall_defs.h
+user/task_privilege.h
+/home/energyc0/programming/EnergOS/portable/stm32f411re/user/task_privilege.h
+
+/home/energyc0/programming/EnergOS/user/syscall_defs.h
+
+/home/energyc0/programming/EnergOS/user/task_privilege.h
+

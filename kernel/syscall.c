@@ -221,21 +221,24 @@ static uint32_t Syscall_Seek(int fd, off_t offset, enum seek_mode whence) {
 }
 
 static uint32_t Syscall_Mutex_Lock(mutex_t *mtx) {
-  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)))
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)) ||
+      !Is_Aligned(mtx, _Alignof(mutex_t)))
     return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   eos_err_code_t err = Kernel_Mutex_Lock(mtx);
   return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Mutex_Unlock(mutex_t *mtx) {
-  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)))
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)) ||
+      !Is_Aligned(mtx, _Alignof(mutex_t)))
     return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   eos_err_code_t err = Kernel_Mutex_Unlock(mtx);
   return EOS_ERR_TO_UINT32(err);
 }
 
 static uint32_t Syscall_Mutex_Try_Lock(mutex_t *mtx) {
-  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)))
+  if (!Is_User_Writable_Buffer(mtx, sizeof(mutex_t)) ||
+      !Is_Aligned(mtx, _Alignof(mutex_t)))
     return EOS_ERR_TO_UINT32(EOS_ERR_INVALID_ARGUMENT);
   eos_err_code_t err = Kernel_Mutex_Try_Lock(mtx);
   return EOS_ERR_TO_UINT32(err);

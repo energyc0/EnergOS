@@ -147,25 +147,26 @@ in the toolchain file before configuring the project.
 ## Task execution and replacement
 
 `Execute(name, entry, param, privilege, flags)` replaces the calling
-user task. Currently, only `T_USER` with `EXECUTE_FLAG_REPLACE` is
-supported. A successful call never returns. Returning indicates failure.
+task through SVCall. Both kernel and user tasks must use this interface.
+The caller must run in Thread mode using PSP with interrupts enabled.
+
+Replacement requires `EXECUTE_FLAG_REPLACE` and matching privileges.
+Currently supported transitions are `T_KERNEL` to `T_KERNEL` and
+`T_USER` to `T_USER`.
+
+A successful call never returns. Returning indicates failure.
 
 The new task starts at `entry(param)` through SVC exception return.
-Returning from the entry point calls `Exit()`.
+Returning from the entry point calls `Kernel_Exit()` for kernel tasks
+or `Exit()` for user tasks.
 
 Use `Create()` to start a separate user task.
 
 `Execute_File(filename, slot, flags)` is not implemented yet and
 returns `EOS_ERR_ERROR` without writing Flash.
 
-Kernel tasks can call `Task_Replace(name, entry, param, privilege)` directly
-in Thread mode with interrupts enabled. The arguments match `Task_Create`.
-Direct replacement supports only kernel-to-kernel transitions.
-The caller must use PSP and must not hold any critical sections.
-
 The replacement preserves the task slot, TID and MPU mappings.
-It resets PSP to the initial stack top and jumps directly to
-`entry(param)`. Returning from the entry point calls `Kernel_Exit()`.
+The stack is reinitialized before exception return.
 
 The name is copied. Objects referenced by `param` must outlive the old
 stack. Invalid arguments cause the function to return without replacing

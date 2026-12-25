@@ -100,14 +100,16 @@ void pJump_Task(void) {}
 static unsigned entry_checks;
 static uintptr_t checked_entry;
 static unsigned replacements;
+static const char kernel_name[] = "k";
 
 void Task_Replace(const char *name, void (*entry)(void *), void *param,
                   enum task_privilege privilege) {
   ++replacements;
   TEST_CHECK((const void *)name != test_user_ram);
-  TEST_CHECK(name[0] == 'x' && name[1] == 0);
+  TEST_CHECK(name != kernel_name && privilege == current_task.privilege);
+  TEST_CHECK(name[0] == (privilege == T_KERNEL ? 'k' : 'x') && name[1] == 0);
   TEST_CHECK((uintptr_t)entry == 0x1235u);
-  TEST_CHECK(param == &test_user_ram[8] && privilege == T_USER);
+  TEST_CHECK(param == &test_user_ram[8]);
 }
 
 int pTask_Entry_Is_Valid(void (*entry)(void *)) {
@@ -523,6 +525,20 @@ static void Test_Execution(void) {
   TEST_CHECK(replacements == 0);
   Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, 0x100u, &result);
   TEST_CHECK(replacements == 1 && result == SYSCALL_EXECUTE);
+  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
+                  0x100u, &result);
+  TEST_CHECK(replacements == 1);
+  current_task.privilege = T_KERNEL;
+  char unterminated[TASK_NAME_MAX_SIZE];
+  for (size_t i = 0; i < sizeof(unterminated); ++i) unterminated[i] = 'k';
+  Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, 0x101u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)unterminated, 0x1235u, param,
+                  0x101u, &result);
+  TEST_CHECK(replacements == 1);
+  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
+                  0x101u, &result);
+  TEST_CHECK(replacements == 2 && result == SYSCALL_EXECUTE);
+  current_task.privilege = T_USER;
   result = 0;
   Syscall_Handler(SYSCALL_EXECUTE_FILE, 0, LOAD_SLOT0, EXECUTE_FLAG_NONE, 0,
                   &result);

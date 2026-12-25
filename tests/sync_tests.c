@@ -277,7 +277,7 @@ static void Replacement_Task(void *param) {
   TEST_CHECK(task->name[0] == 'n' && task->name[3] == 0);
   TEST_CHECK(task->wakeup_time == 0 && !task->wait_event);
   if (++replacements < 128) {
-    Task_Replace("new", Replacement_Task, param, T_KERNEL);
+    pSystem_Call(SYSCALL_EXECUTE);
     TEST_CHECK(0);
   }
   TEST_CHECK(!Task_Create("full", Reuse_Entry, 0, T_KERNEL));
@@ -285,6 +285,13 @@ static void Replacement_Task(void *param) {
   TEST_CHECK(Get_Current_Task() == original_task);
   TEST_CHECK(Get_Current_Tid() == original_tid);
   // Returning must branch to Kernel_Exit via LR.
+}
+
+static void Replace_Kernel_From_SVC(test_svc_frame_t *frame) {
+  TEST_CHECK(frame->r0 == SYSCALL_EXECUTE);
+  TEST_CHECK(current_task == original_task &&
+             current_task->privilege == T_KERNEL);
+  Task_Replace("new", Replacement_Task, &original_tid, T_KERNEL);
 }
 
 static void Owner_Task(void *param) {
@@ -360,9 +367,9 @@ static void Owner_Task(void *param) {
   original_top = original_task->stack_top;
   while (Task_Create("fill", Reuse_Entry, 0, T_KERNEL)) {
   }
-  char name[] = "new";
+  Test_Port_Set_SVC_Handler(Replace_Kernel_From_SVC);
   original_task->wakeup_time = 42;
-  Task_Replace(name, Replacement_Task, &original_tid, T_KERNEL);
+  pSystem_Call(SYSCALL_EXECUTE);
   TEST_CHECK(0);
 }
 

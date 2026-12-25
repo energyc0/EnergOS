@@ -83,12 +83,21 @@ static void Syscall_Execute(const char *name, void (*entry)(void *),
 
   task_t *task = Get_Current_Task();
   if (!task || task->state != T_RUNNING) return;
-  if (task->privilege != T_USER || privilege != T_USER) return;
+  if (task->privilege != privilege) return;
   if (!(flags & EXECUTE_FLAG_REPLACE)) return;
   if (!pTask_Entry_Is_Valid(entry)) return;
 
   char task_name[TASK_NAME_MAX_SIZE];
-  if (!Copy_User_String(task_name, sizeof(task_name), name)) return;
+  if (task->privilege == T_KERNEL) {
+    if (!name) return;
+
+    size_t len = strnlen(name, sizeof(task_name));
+    if (len >= sizeof(task_name)) return;
+
+    strlcpy(task_name, name, len + 1);
+  } else {
+    if (!Copy_User_String(task_name, sizeof(task_name), name)) return;
+  }
 
   Task_Replace(task_name, entry, param, privilege);
 }

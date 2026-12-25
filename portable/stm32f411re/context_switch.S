@@ -39,6 +39,7 @@ SVC_Handler:
     b SVC_Handler_C
 
 #include "kernel/syscall_defs.h"
+#include "user/task_privilege.h"
 
 .thumb_func
 .global pStart_First_Task
@@ -53,8 +54,6 @@ pStart_First_Task:
     movs r0, #SYSCALL_JUMP_TASK @ Set the SVC number for Jump_Task
     svc #0 @ Call SVC handler to switch task
 
-.equ T_USER, 0
-
 .thumb_func
 .global pTask_Stack_Replace
 pTask_Stack_Replace:
@@ -63,36 +62,22 @@ pTask_Stack_Replace:
     @ r2 = param
     @ r3 = privilege
 
-    cmp r3, #T_USER
-    beq .Lreplace_user
-
-.Lreplace_kernel:
-    msr psp, r0
-    isb
-
-    ldr lr, =Kernel_Exit
-    mov r0, r2
-
-    @ Enable interrupts
-    cpsie i
-    isb
-
-    bx r1
-
-.Lreplace_user:
     @ Create hardware exception frame
     sub r0, r0, #32
 
     str r2, [r0, #0]       @ R0 = param
+
+    cmp r3, #T_USER
+    ite eq
+    ldreq r2, =Exit
+    ldrne r2, =Kernel_Exit
+    str r2, [r0, #20]      @ LR
 
     movs r3, #0
     str r3, [r0, #4]       @ R1
     str r3, [r0, #8]       @ R2
     str r3, [r0, #12]      @ R3
     str r3, [r0, #16]      @ R12
-
-    ldr r3, =Exit
-    str r3, [r0, #20]      @ LR = Exit
 
     bic r1, r1, #1
     str r1, [r0, #24]      @ PC = entry

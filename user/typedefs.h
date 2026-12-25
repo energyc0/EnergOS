@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "task_privilege.h"
+
 /* Task identifier. Assigned monotonically and never reused. */
 typedef uint32_t tid_t;
 
@@ -14,8 +16,6 @@ typedef enum {
   LOAD_SLOT4 = 4,
   LOAD_SLOT_COUNT
 } user_slot_t;
-
-enum task_privilege { T_USER, T_KERNEL };
 
 #define EXECUTE_PRIVILEGE_MASK 0xFFu
 #define EXECUTE_FLAGS_SHIFT 8u

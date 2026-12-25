@@ -74,10 +74,8 @@ tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
 #endif
 
 // Replace the current task without changing its privilege, slot or TID.
-// Kernel tasks must call this function in Thread mode with interrupts enabled.
-// User task replacement must be initiated through SVC.
-// On success, kernel tasks jump directly to the new entry point,
-// while user tasks resume through exception return.
+// Must be called from the Execute syscall handler.
+// Both kernel and user tasks resume through exception return.
 // The name is copied. param must remain valid after the old stack is discarded.
 void Task_Replace(const char *name, void (*entry)(void *param), void *param,
                   enum task_privilege privilege);

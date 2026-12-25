@@ -22,8 +22,8 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param, enum task_privilege privilege);
 #endif
 
-// Kernel tasks jump directly to the new entry point.
-// User tasks resume through exception return from SVC.
+// Build a new exception frame and update PSP.
+// Must be called from the SVC handler.
 void pTask_Stack_Replace(uint32_t *stack_top, void (*entry)(void *param),
                          void *param, enum task_privilege privilege);
 

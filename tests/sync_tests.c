@@ -12,6 +12,7 @@
 
 extern task_t *current_task;
 extern void pSet_Current_Task_Context(void);
+extern void Test_SVC_Handler_C(test_svc_frame_t *frame);
 
 static mutex_t test_mutex = MUTEX_INIT();
 static mutex_t dead_owner_mutex = MUTEX_INIT();
@@ -36,9 +37,15 @@ static task_t simulated_mutex_waiter = {.tid = 1000};
 
 void Exit(void) { TEST_EXIT(2); }
 
-void Fd_Release_Task(tid_t tid) { (void)tid; }
+static task_t *original_task;
+static tid_t original_tid;
+static volatile tid_t exited_tid;
 
-void SVC_Handler_C(uint32_t *stack_frame) { (void)stack_frame; }
+void Fd_Release_Task(tid_t tid) { exited_tid = tid; }
+
+void SVC_Handler_C(uint32_t *stack_frame) {
+  Test_SVC_Handler_C((test_svc_frame_t *)stack_frame);
+}
 
 uint32_t pIRQ_Save(void) {
   uint32_t state;
@@ -83,7 +90,9 @@ static void Waiter_Task(void *param) {
   waiter_acquired_semaphore = 1;
   TEST_CHECK(shared_value == 2);
 
-  while (1) pPend_Task_Switch();
+  while (!exited_tid) pPend_Task_Switch();
+  TEST_CHECK(exited_tid == original_tid && original_task->state == T_UNUSED);
+  TEST_PASS("sync and direct kernel replacement passed");
 }
 
 static void Event_Waiter_Task(void *param) {
@@ -208,28 +217,24 @@ static void Test_Event_Immediate_Cases(void) {
   TEST_CHECK(Kernel_Event_Clear_Bits(&event, 0) == 0);
 }
 
-static task_t *original_task;
-static tid_t original_tid;
+static uint32_t original_msp;
+static unsigned replacements;
+static uint32_t *original_top;
+static uint32_t replacement_psp;
 
-// Semihosting needs privilege. Report the observed Thread mode via the test
-// SVC.
-static void User_Replacement(void *param) {
-  uint32_t control;
-  __asm volatile("mrs %0, control" : "=r"(control));
-  pSystem_Call(param == &original_tid ? control : 0);
-}
-
-static void Check_User_Replacement(test_svc_frame_t *frame) {
-  TEST_CHECK((frame->r0 & 3u) == 3u);
-  TEST_CHECK(Get_Current_Task() == original_task);
-  TEST_CHECK(Get_Current_Tid() == original_tid);
-  TEST_CHECK(original_task->privilege == T_USER);
-  TEST_CHECK(original_task->entry == User_Replacement);
-  TEST_PASS("sync and current task replacement passed");
+static uint32_t Read_MSP(void) {
+  uint32_t sp;
+  __asm volatile("mrs %0, msp" : "=r"(sp));
+  return sp;
 }
 
 static void Replacement_Task(void *param) {
   task_t *task = Get_Current_Task();
+  uint32_t psp;
+  __asm volatile("mrs %0, psp" : "=r"(psp));
+  if (!replacements) replacement_psp = psp;
+  TEST_CHECK(psp == replacement_psp && task->stack_top == original_top);
+  TEST_CHECK(Read_MSP() == original_msp);
   TEST_CHECK(param == &original_tid);
   TEST_CHECK(task == original_task && task->tid == original_tid);
   TEST_CHECK(Get_Task(original_tid) == task);
@@ -237,13 +242,15 @@ static void Replacement_Task(void *param) {
   TEST_CHECK(task->entry == Replacement_Task);
   TEST_CHECK(task->name[0] == 'n' && task->name[3] == 0);
   TEST_CHECK(task->wakeup_time == 0 && !task->wait_event);
+  if (++replacements < 128) {
+    Task_Replace("new", Replacement_Task, param, T_KERNEL);
+    TEST_CHECK(0);
+  }
   TEST_CHECK(!Task_Create("full", Reuse_Entry, 0, T_KERNEL));
   pPend_Task_Switch();
   TEST_CHECK(Get_Current_Task() == original_task);
   TEST_CHECK(Get_Current_Tid() == original_tid);
-  Test_Port_Set_SVC_Handler(Check_User_Replacement);
-  Task_Replace("user", User_Replacement, &original_tid, T_USER);
-  TEST_CHECK(0);
+  // Returning must branch to Kernel_Exit via LR.
 }
 
 static void Owner_Task(void *param) {
@@ -315,10 +322,8 @@ static void Owner_Task(void *param) {
   TEST_CHECK(wait_all_event_woken == 1);
   original_task = Get_Current_Task();
   original_tid = Get_Current_Tid();
-  uint32_t irq_state = pIRQ_Save();
-  TEST_CHECK(Task_Replace("masked", Replacement_Task, 0, T_KERNEL) ==
-             EOS_ERR_BUSY);
-  pIRQ_Restore(irq_state);
+  original_msp = Read_MSP();
+  original_top = original_task->stack_top;
   while (Task_Create("fill", Reuse_Entry, 0, T_KERNEL)) {
   }
   char name[] = "new";

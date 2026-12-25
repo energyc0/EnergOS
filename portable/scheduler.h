@@ -18,6 +18,13 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param, enum task_privilege privilege);
 #endif
+
+// Replace the active task stack and jump to the new entry point.
+// The caller must be a privileged task running in Thread mode.
+_Noreturn void pTask_Stack_Replace(uint32_t *stack_top,
+                                   void (*entry)(void *param), void *param,
+                                   void (*exit_handler)(void));
+
 void pScheduler_Init(void);
 void pStart_First_Task(void);
 // Jumps to the current task. It is used at the beginning and at fault handlers.

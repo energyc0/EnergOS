@@ -13,7 +13,7 @@
 .word 0
 .word 0
 .word 0
-.word Test_SVC_Handler
+.word SVC_Handler
 .word 0
 .word 0
 .word PendSV_Handler

@@ -31,12 +31,12 @@ static void Test_Replace_Errors(void) {
   task_t *caller = current_task;
   tid_t tid = caller->tid;
   uint32_t *sp = caller->sp;
-  TEST_CHECK(Task_Replace(0, Entry, 0, T_KERNEL) == EOS_ERR_INVALID_ARGUMENT);
-  TEST_CHECK(Task_Replace("bad", 0, 0, T_KERNEL) == EOS_ERR_INVALID_ARGUMENT);
-  TEST_CHECK(Task_Replace("bad", Entry, 0, (enum task_privilege)2) ==
-             EOS_ERR_INVALID_ARGUMENT);
+  Task_Replace(0, Entry, 0, T_KERNEL);
+  Task_Replace("bad", 0, 0, T_KERNEL);
+  Task_Replace("bad", Entry, 0, (enum task_privilege)2);
+  Task_Replace("bad", Entry, 0, T_USER);
   caller->privilege = T_USER;
-  TEST_CHECK(Task_Replace("bad", Entry, 0, T_KERNEL) == EOS_ERR_NOT_PERMITTED);
+  Task_Replace("bad", Entry, 0, T_KERNEL);
   caller->privilege = T_KERNEL;
   TEST_CHECK(current_task == caller && caller->tid == tid && caller->sp == sp);
   TEST_CHECK(caller->state == T_RUNNING);

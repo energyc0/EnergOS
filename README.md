@@ -156,11 +156,16 @@ replacement of the caller.
 
 Kernel tasks can call `Task_Replace(name, entry, param, privilege)` directly
 in Thread mode with interrupts enabled. The arguments match `Task_Create`.
-PendSV rebuilds the caller's stack in the same task slot and keeps its TID.
-The replacement starts at `entry(param)` with the default MPU mappings for
-the requested privilege. The name is copied. Any object referenced by
-`param` must outlive the old stack and be accessible to the new task.
-Only errors return to the caller.
+Currently only kernel-to-kernel replacement is supported.
+The caller must use PSP and must not hold any critical sections.
+
+The replacement preserves the task slot, TID and MPU mappings.
+It resets PSP to the initial stack top and jumps directly to
+`entry(param)`. Returning from the entry point calls `Kernel_Exit()`.
+
+The name is copied. Objects referenced by `param` must outlive the old
+stack. Invalid arguments cause the function to return without replacing
+the current task.
 
 **Release held mutexes and return semaphore permits before replacement.**
 The unchanged TID still owns its mutexes. Replacement does not report

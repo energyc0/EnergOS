@@ -31,6 +31,7 @@ typedef struct task {
   // Private members of the task_t struct.
   // These should only be accessed by the task itself or the kernel.
   uint32_t *sp;
+  uint32_t *stack_top;  // Initial stack pointer before context initialization.
   enum task_privilege privilege;
   void (*entry)(void *param);
   char name[TASK_NAME_MAX_SIZE];
@@ -77,8 +78,8 @@ tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
 // Replace the calling kernel task in Thread mode with interrupts enabled.
 // Keeps the task slot and TID. Only failures return. The name is copied,
 // but param must remain valid after the old stack is discarded.
-eos_err_code_t Task_Replace(const char *name, void (*entry)(void *param),
-                            void *param, enum task_privilege privilege);
+void Task_Replace(const char *name, void (*entry)(void *param), void *param,
+                  enum task_privilege privilege);
 
 // Fault-only deletion. Marks the task as a zombie and queues it for the reaper,
 // because a faulting task cannot safely release its own stack and resources.

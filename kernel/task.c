@@ -123,6 +123,38 @@ static eos_err_code_t Init_Task_Slab(void) {
   return EOS_ERR_OK;
 }
 
+static void Init_Task_Stack(task_t *task, void *param) {
+  size_t task_idx = (size_t)(task - tasks);
+  uint32_t *stack_slot = (task->privilege == T_KERNEL)
+                             ? kernel_tasks_stack[task_idx]
+                             : user_tasks_stack[task_idx];
+  task->stack_top = stack_slot + TASK_STACK_SLOT_SIZE;
+
+#ifndef USE_MPU
+  task->sp = pTask_Stack_Init(task->stack_top, task->entry, param,
+                              task->privilege, STACK_CANARY);
+#else
+  task->sp =
+      pTask_Stack_Init(task->stack_top, task->entry, param, task->privilege);
+
+  task->guard_base = stack_slot;
+#endif
+}
+
+static void Init_Task_Context(task_t *task, const char *name,
+                              void (*entry)(void *),
+                              enum task_privilege privilege) {
+  strlcpy(task->name, name, sizeof(task->name));
+  task->entry = entry;
+  task->privilege = privilege;
+  task->wait_node.value = 0;
+  task->wait_node.next = 0;
+  task->wait_event = 0;
+  task->wait_mask = 0;
+  task->wait_flags = EVENT_FLAG_NONE;
+  task->wakeup_time = 0;
+}
+
 #ifndef USE_MPU
 static void Init_Task(task_t *task, tid_t tid, const char *name,
                       void (*entry)(void *param), void *param,
@@ -134,38 +166,16 @@ static void Init_Task(task_t *task, tid_t tid, const char *name,
                       size_t text_region_size_field, uint32_t *data_region_base,
                       size_t data_region_size_field) {
 #endif
-  size_t task_idx = (size_t)(task - tasks);
-  uint32_t *stack_slot = (privilege == T_KERNEL) ? kernel_tasks_stack[task_idx]
-                                                 : user_tasks_stack[task_idx];
-  // The usable stack follows its dedicated guard slot, so an overflow reaches
-  // the guard immediately (the stack grows downwards).
-  uint32_t *task_stack = stack_slot + TASK_GUARD_WORDS;
-
-  task->entry = entry;
-#ifndef USE_MPU
-  task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param,
-                              privilege, STACK_CANARY);
-#else
-  task->sp = pTask_Stack_Init(task_stack + TASK_STACK_SIZE - 1, entry, param,
-                              privilege);
-
+  Init_Task_Context(task, name, entry, privilege);
+  Init_Task_Stack(task, param);
+#ifdef USE_MPU
   task->text_region_base = text_region_base;
   task->text_region_size_field = text_region_size_field;
   task->data_region_base = data_region_base;
   task->data_region_size_field = data_region_size_field;
-  task->guard_base = stack_slot;
 #endif
-
-  strlcpy(task->name, name, sizeof(task->name));
   task->tid = tid;
   task->state = T_READY;
-  task->privilege = privilege;
-  task->wait_node.value = 0;
-  task->wait_node.next = 0;
-  task->wait_event = 0;
-  task->wait_mask = 0;
-  task->wait_flags = EVENT_FLAG_NONE;
-  task->wakeup_time = 0;
 }
 
 // Allocates a zeroed task slot. On success tasks_mutex stays locked.
@@ -239,42 +249,16 @@ tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
 #endif
 }
 
-// The single core can have only one replacement pending between the request
-// and PendSV. Keep the arguments off the stack that Init_Task will overwrite.
-static struct {
-  task_t *caller;
-  char name[TASK_NAME_MAX_SIZE];
-  void (*entry)(void *);
-  void *param;
-  enum task_privilege privilege;
-} replacement;
-
-eos_err_code_t Task_Replace(const char *name, void (*entry)(void *param),
-                            void *param, enum task_privilege privilege) {
-  if (!name || !entry || (privilege != T_USER && privilege != T_KERNEL))
-    return EOS_ERR_INVALID_ARGUMENT;
+void Task_Replace(const char *name, void (*entry)(void *param), void *param,
+                  enum task_privilege privilege) {
+  if (!name || !entry || privilege != T_KERNEL) return;
 
   task_t *task = Get_Current_Task();
-  if (!task || task->state != T_RUNNING || task->privilege != T_KERNEL)
-    return EOS_ERR_NOT_PERMITTED;
+  if (!task || task->state != T_RUNNING || task->privilege != T_KERNEL) return;
 
-  critical_state_t state = Enter_Critical();
-  if (replacement.caller) {
-    Exit_Critical(state);
-    return EOS_ERR_BUSY;
-  }
-
-  strlcpy(replacement.name, name, sizeof(replacement.name));
-  replacement.entry = entry;
-  replacement.param = param;
-  replacement.privilege = privilege;
-  replacement.caller = task;
-  pPend_Task_Switch();
-  Exit_Critical(state);
-
-  // PendSV discards this context. Never continue in the old entry point.
-  for (;;) {
-  }
+  Enter_Critical();
+  Init_Task_Context(task, name, entry, privilege);
+  pTask_Stack_Replace(task->stack_top, task->entry, param, Kernel_Exit);
 }
 
 void Kernel_Task_Sleep(uint32_t ticks) {
@@ -340,24 +324,6 @@ void Scheduler_Switch(void) {
   task_t *previous_task = current_task;
   uint32_t start = current_task ? ((current_task - tasks + 1) % NTASKS) : 0;
   critical_state_t state = Enter_Critical();
-  // PendSV has saved the old PSP and is running on the handler stack.
-  // Rebuild the caller's frame here so the save cannot overwrite its new SP.
-  if (replacement.caller) {
-    task_t *task = replacement.caller;
-    replacement.caller = 0;
-    if (task == current_task && task->state == T_RUNNING) {
-#ifdef USE_MPU
-      Init_Task(task, task->tid, replacement.name, replacement.entry,
-                replacement.param, replacement.privilege, 0, 0, 0, 0);
-#else
-      Init_Task(task, task->tid, replacement.name, replacement.entry,
-                replacement.param, replacement.privilege);
-#endif
-      task->state = T_RUNNING;
-      Exit_Critical(state);
-      return;
-    }
-  }
   for (uint32_t i = 0; i < NTASKS; i++) {
     uint32_t idx = (start + i) % NTASKS;
     if (tasks[idx].state == T_UNUSED || tasks[idx].state == T_ZOMBIE) continue;

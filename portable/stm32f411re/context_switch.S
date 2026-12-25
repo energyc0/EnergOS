@@ -54,6 +54,26 @@ pStart_First_Task:
     svc #0 @ Call SVC handler to switch task
 
 .thumb_func
+.global pTask_Stack_Replace
+pTask_Stack_Replace:
+    @ r0 = stack_top
+    @ r1 = entry
+    @ r2 = param
+    @ r3 = exit_handler
+
+    msr psp, r0
+    isb
+
+    mov lr, r3
+    mov r0, r2
+
+    @ Enable interrupts
+    cpsie i
+    isb
+
+    bx r1
+
+.thumb_func
 .global pJump_Task
 pJump_Task:
     ldr r3, =current_task

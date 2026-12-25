@@ -23,6 +23,17 @@ uint32_t pGet_Core_Id(void) { return 0; }
 void pDisable_IRQ(void) {}
 void pEnable_IRQ(void) {}
 
+// Only rejected replacements are exercised by the mock scheduler.
+_Noreturn void pTask_Stack_Replace(uint32_t *stack_top,
+                                   void (*entry)(void *param), void *param,
+                                   void (*exit_handler)(void)) {
+  (void)stack_top;
+  (void)entry;
+  (void)param;
+  (void)exit_handler;
+  __builtin_trap();
+}
+
 void pScheduler_Init(void) {}
 void pStart_First_Task(void) {}
 void pJump_Task(void) {}

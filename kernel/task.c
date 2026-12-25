@@ -251,14 +251,16 @@ tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
 
 void Task_Replace(const char *name, void (*entry)(void *param), void *param,
                   enum task_privilege privilege) {
-  if (!name || !entry || privilege != T_KERNEL) return;
+  if (!name || !entry) return;
+  if (privilege != T_USER && privilege != T_KERNEL) return;
 
   task_t *task = Get_Current_Task();
-  if (!task || task->state != T_RUNNING || task->privilege != T_KERNEL) return;
+  if (!task || task->state != T_RUNNING || task->privilege != privilege) return;
 
-  Enter_Critical();
+  critical_state_t state = Enter_Critical();
   Init_Task_Context(task, name, entry, privilege);
-  pTask_Stack_Replace(task->stack_top, task->entry, param, Kernel_Exit);
+  pTask_Stack_Replace(task->stack_top, task->entry, param, privilege);
+  Exit_Critical(state);
 }
 
 void Kernel_Task_Sleep(uint32_t ticks) {

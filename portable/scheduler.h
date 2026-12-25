@@ -7,6 +7,9 @@
 
 #include "kernel/task.h"
 
+// Validate the task entry point for the target architecture.
+int pTask_Entry_Is_Valid(void (*entry)(void *param));
+
 #ifndef USE_MPU
 // Must initialize stack of the starting task and set stack_canary,
 // returns new stack top.
@@ -19,11 +22,10 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param, enum task_privilege privilege);
 #endif
 
-// Replace the active task stack and jump to the new entry point.
-// The caller must be a privileged task running in Thread mode.
-_Noreturn void pTask_Stack_Replace(uint32_t *stack_top,
-                                   void (*entry)(void *param), void *param,
-                                   void (*exit_handler)(void));
+// Kernel tasks jump directly to the new entry point.
+// User tasks resume through exception return from SVC.
+void pTask_Stack_Replace(uint32_t *stack_top, void (*entry)(void *param),
+                         void *param, enum task_privilege privilege);
 
 void pScheduler_Init(void);
 void pStart_First_Task(void);

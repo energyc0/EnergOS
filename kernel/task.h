@@ -23,8 +23,6 @@ enum task_state {
   T_ZOMBIE
 };
 
-enum task_privilege { T_USER, T_KERNEL };
-
 // The first member of the struct task is the stack pointer,
 // so we can cast a task_t* to a uint32_t* and get the stack pointer
 typedef struct task {
@@ -75,9 +73,12 @@ tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
                               size_t data_region_size_field);
 #endif
 
-// Replace the calling kernel task in Thread mode with interrupts enabled.
-// Keeps the task slot and TID. Only failures return. The name is copied,
-// but param must remain valid after the old stack is discarded.
+// Replace the current task without changing its privilege, slot or TID.
+// Kernel tasks must call this function in Thread mode with interrupts enabled.
+// User task replacement must be initiated through SVC.
+// On success, kernel tasks jump directly to the new entry point,
+// while user tasks resume through exception return.
+// The name is copied. param must remain valid after the old stack is discarded.
 void Task_Replace(const char *name, void (*entry)(void *param), void *param,
                   enum task_privilege privilege);
 

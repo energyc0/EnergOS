@@ -35,7 +35,7 @@ static volatile uint32_t wait_all_event_woken;
 // a non-zero value is enough to make it distinguishable from "no owner".
 static task_t simulated_mutex_waiter = {.tid = 1000};
 
-void Exit(void) { TEST_EXIT(2); }
+void Exit(void) { pSystem_Call(SYSCALL_EXIT); }
 
 static task_t *original_task;
 static tid_t original_tid;
@@ -68,6 +68,37 @@ uint32_t pSystem_Call(uint32_t sysnum) {
   return r0;
 }
 
+static tid_t user_tid;
+static volatile unsigned user_replacements;
+
+static void User_Entry(void *param) {
+  (void)param;
+  pSystem_Call(SYSCALL_EXECUTE);
+  pSystem_Call(0);
+}
+
+static void User_Replacement(void *param) {
+  uint32_t control;
+  __asm volatile("mrs %0, control" : "=r"(control));
+  if ((control & 3u) != 3u || param != &user_tid) pSystem_Call(0);
+  if (++user_replacements < 128) {
+    pSystem_Call(SYSCALL_EXECUTE);
+    pSystem_Call(0);
+  }
+}
+
+static void Replace_From_SVC(test_svc_frame_t *frame) {
+  TEST_CHECK(Get_Current_Tid() == user_tid);
+  TEST_CHECK(current_task->privilege == T_USER);
+  if (frame->r0 == SYSCALL_EXIT) {
+    TEST_CHECK(user_replacements == 128);
+    TEST_PASS("sync and kernel and user replacement passed");
+  }
+  TEST_CHECK(frame->r0 == SYSCALL_EXECUTE);
+  Task_Replace("user", User_Replacement, &user_tid, T_USER);
+  TEST_CHECK(current_task->entry == User_Replacement);
+}
+
 static void Waiter_Task(void *param) {
   (void)param;
   TEST_CHECK(owner_holds_mutex == 1);
@@ -92,7 +123,10 @@ static void Waiter_Task(void *param) {
 
   while (!exited_tid) pPend_Task_Switch();
   TEST_CHECK(exited_tid == original_tid && original_task->state == T_UNUSED);
-  TEST_PASS("sync and direct kernel replacement passed");
+  Test_Port_Set_SVC_Handler(Replace_From_SVC);
+  user_tid = Task_Create("user", User_Entry, 0, T_USER);
+  TEST_CHECK(user_tid != 0);
+  while (1) pPend_Task_Switch();
 }
 
 static void Event_Waiter_Task(void *param) {
@@ -339,6 +373,10 @@ static void Start_First_Task(test_svc_frame_t *frame) {
 }
 
 int main(void) {
+  TEST_CHECK(!pTask_Entry_Is_Valid(0));
+  TEST_CHECK(!pTask_Entry_Is_Valid((void (*)(void *))0x08020000u));
+  TEST_CHECK(pTask_Entry_Is_Valid((void (*)(void *))0x08020001u));
+
   TEST_CHECK(Kernel_Mutex_Lock(0) == S_INVALID_ARGUMENT);
   TEST_CHECK(Kernel_Mutex_Unlock(0) == S_INVALID_ARGUMENT);
   TEST_CHECK(Kernel_Mutex_Try_Lock(0) == S_INVALID_ARGUMENT);

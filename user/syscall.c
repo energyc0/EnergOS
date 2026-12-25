@@ -12,11 +12,17 @@ tid_t Create(const char* name, void (*entry)(void* param), void* param) {
                            (uint32_t)param);
 }
 
-int32_t Execute(const char* name, void (*entry)(void* param), void* param,
-                enum execute_flag_bits_t flag_bits) {
-  return (int32_t)pSystem_Call_Arg4(SYSCALL_EXECUTE, (uint32_t)name,
-                                    (uint32_t)entry, (uint32_t)param,
-                                    (uint32_t)flag_bits);
+void Execute(const char* name, void (*entry)(void* param), void* param,
+             enum task_privilege privilege,
+             enum execute_flag_bits_t flag_bits) {
+  if (privilege != T_USER && privilege != T_KERNEL) return;
+  if ((uint32_t)flag_bits & ~EXECUTE_FLAG_MASK) return;
+
+  uint32_t options =
+      ((uint32_t)flag_bits << EXECUTE_FLAGS_SHIFT) | (uint32_t)privilege;
+
+  pSystem_Call_Arg4(SYSCALL_EXECUTE, (uint32_t)name, (uint32_t)entry,
+                    (uint32_t)param, options);
 }
 
 int32_t Execute_File(const char* filename, user_slot_t slot,

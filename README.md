@@ -146,17 +146,21 @@ in the toolchain file before configuring the project.
 
 ## Task execution and replacement
 
-`Execute(name, entry, param, flags)` requests a task entry point.
-`Execute_File(filename, slot, flags)` requests an ENX file. Both system
-calls currently return `EOS_ERR_ERROR` without starting a task or writing
-Flash. Rebuild applications that used the old file-based `Execute` name.
+`Execute(name, entry, param, privilege, flags)` replaces the calling
+user task. Currently, only `T_USER` with `EXECUTE_FLAG_REPLACE` is
+supported. A successful call never returns. Returning indicates failure.
 
-`EXECUTE_FLAG_NONE` selects a new task. `EXECUTE_FLAG_REPLACE` requests
-replacement of the caller.
+The new task starts at `entry(param)` through SVC exception return.
+Returning from the entry point calls `Exit()`.
+
+Use `Create()` to start a separate user task.
+
+`Execute_File(filename, slot, flags)` is not implemented yet and
+returns `EOS_ERR_ERROR` without writing Flash.
 
 Kernel tasks can call `Task_Replace(name, entry, param, privilege)` directly
 in Thread mode with interrupts enabled. The arguments match `Task_Create`.
-Currently only kernel-to-kernel replacement is supported.
+Direct replacement supports only kernel-to-kernel transitions.
 The caller must use PSP and must not hold any critical sections.
 
 The replacement preserves the task slot, TID and MPU mappings.

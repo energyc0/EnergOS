@@ -14,6 +14,11 @@ extern void Zombie_Task(void);
 
 #define MPU_GUARD_RASR MPU_RASR_VALUE(MPU_RASR_SIZE, MPU_AP_NO_ACCESS, 1u)
 
+int pTask_Entry_Is_Valid(void (*entry)(void *param)) {
+  // TODO: Validate the entry against the task's executable MPU region.
+  return ((uintptr_t)entry & 1u) != 0;
+}
+
 #ifndef USE_MPU
 uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
                            void *param, enum task_privilege privilege,

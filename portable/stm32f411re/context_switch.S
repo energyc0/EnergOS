@@ -53,18 +53,24 @@ pStart_First_Task:
     movs r0, #SYSCALL_JUMP_TASK @ Set the SVC number for Jump_Task
     svc #0 @ Call SVC handler to switch task
 
+.equ T_USER, 0
+
 .thumb_func
 .global pTask_Stack_Replace
 pTask_Stack_Replace:
     @ r0 = stack_top
     @ r1 = entry
     @ r2 = param
-    @ r3 = exit_handler
+    @ r3 = privilege
 
+    cmp r3, #T_USER
+    beq .Lreplace_user
+
+.Lreplace_kernel:
     msr psp, r0
     isb
 
-    mov lr, r3
+    ldr lr, =Kernel_Exit
     mov r0, r2
 
     @ Enable interrupts
@@ -72,6 +78,32 @@ pTask_Stack_Replace:
     isb
 
     bx r1
+
+.Lreplace_user:
+    @ Create hardware exception frame
+    sub r0, r0, #32
+
+    str r2, [r0, #0]       @ R0 = param
+
+    movs r3, #0
+    str r3, [r0, #4]       @ R1
+    str r3, [r0, #8]       @ R2
+    str r3, [r0, #12]      @ R3
+    str r3, [r0, #16]      @ R12
+
+    ldr r3, =Exit
+    str r3, [r0, #20]      @ LR = Exit
+
+    bic r1, r1, #1
+    str r1, [r0, #24]      @ PC = entry
+
+    mov r3, #0x01000000
+    str r3, [r0, #28]      @ xPSR
+
+    msr psp, r0
+    isb
+
+    bx lr
 
 .thumb_func
 .global pJump_Task

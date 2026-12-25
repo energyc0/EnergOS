@@ -15,10 +15,17 @@ typedef enum {
   LOAD_SLOT_COUNT
 } user_slot_t;
 
+enum task_privilege { T_USER, T_KERNEL };
+
+#define EXECUTE_PRIVILEGE_MASK 0xFFu
+#define EXECUTE_FLAGS_SHIFT 8u
+
 enum execute_flag_bits_t {
   EXECUTE_FLAG_NONE = 0,
   EXECUTE_FLAG_REPLACE = 1u << 0,
 };
+
+#define EXECUTE_FLAG_MASK ((uint32_t)EXECUTE_FLAG_REPLACE)
 
 typedef enum energos_err_code {
   EOS_ERR_ERROR = -1,

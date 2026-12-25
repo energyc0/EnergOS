@@ -17,11 +17,11 @@ void Exit(void);
 // it.
 tid_t Create(const char *name, void (*entry)(void *param), void *param);
 
-// Both execution calls currently return EOS_ERR_ERROR.
 // Release held synchronization primitives before requesting replacement.
 // A successful replacement keeps the caller's TID and does not return.
-int32_t Execute(const char *name, void (*entry)(void *param), void *param,
-                enum execute_flag_bits_t flag_bits);
+// Execute returns only on failure.
+void Execute(const char *name, void (*entry)(void *param), void *param,
+             enum task_privilege privilege, enum execute_flag_bits_t flag_bits);
 int32_t Execute_File(const char *filename, user_slot_t slot,
                      enum execute_flag_bits_t flag_bits);
 

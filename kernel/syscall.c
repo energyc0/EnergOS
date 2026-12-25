@@ -25,6 +25,8 @@ extern uint8_t __user_text_end;
 
 extern void pSet_Current_Task_Context(void);
 
+static int Copy_User_String(char *dst, size_t dst_size, const char *src);
+
 static int Is_User_Range(const void *buf, size_t len, uintptr_t region_start,
                          uintptr_t region_end) {
   if (len == 0) return 1;
@@ -71,14 +73,24 @@ static tid_t Syscall_Create(const char *name, void (*entry)(void *param),
   return Task_Create(name, entry, param, T_USER);
 }
 
-static int32_t Syscall_Execute(const char *name, void (*entry)(void *),
-                               void *param, enum execute_flag_bits_t flags) {
-  (void)name;
-  (void)entry;
-  (void)param;
-  (void)flags;
-  // TODO: Validate the task entry and prepare a fresh execution context.
-  return EOS_ERR_ERROR;
+static void Syscall_Execute(const char *name, void (*entry)(void *),
+                            void *param, uint32_t options) {
+  enum task_privilege privilege = options & EXECUTE_PRIVILEGE_MASK;
+  uint32_t flags = options >> EXECUTE_FLAGS_SHIFT;
+
+  if (privilege != T_USER && privilege != T_KERNEL) return;
+  if (flags & ~EXECUTE_FLAG_MASK) return;
+
+  task_t *task = Get_Current_Task();
+  if (!task || task->state != T_RUNNING) return;
+  if (task->privilege != T_USER || privilege != T_USER) return;
+  if (!(flags & EXECUTE_FLAG_REPLACE)) return;
+  if (!pTask_Entry_Is_Valid(entry)) return;
+
+  char task_name[TASK_NAME_MAX_SIZE];
+  if (!Copy_User_String(task_name, sizeof(task_name), name)) return;
+
+  Task_Replace(task_name, entry, param, privilege);
 }
 
 static int32_t Syscall_Execute_File(const char *filename, user_slot_t slot,
@@ -147,6 +159,7 @@ static uint32_t Syscall_Write(int fd, const void *buf, size_t len) {
   return Write_Fd(fd, buf, len);
 }
 
+// TODO: Validate the source string against the current task's MPU regions.
 static int Copy_User_String(char *dst, size_t dst_size, const char *src) {
   if (dst == 0 || src == 0 || dst_size == 0) return 0;
 
@@ -294,9 +307,8 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
                                       (void (*)(void *))arg1, (void *)arg2);
       break;
     case SYSCALL_EXECUTE:
-      *ret = (uint32_t)Syscall_Execute((const char *)arg0,
-                                       (void (*)(void *))arg1, (void *)arg2,
-                                       (enum execute_flag_bits_t)arg3);
+      Syscall_Execute((const char *)arg0, (void (*)(void *))arg1, (void *)arg2,
+                      arg3);
       break;
     case SYSCALL_EXECUTE_FILE:
       *ret =

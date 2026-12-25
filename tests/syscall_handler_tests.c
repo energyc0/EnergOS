@@ -96,6 +96,25 @@ void Kernel_Print_Tasks(void) {}
 void pPend_Task_Switch(void) {}
 void pSet_Current_Task_Context(void) {}
 void pJump_Task(void) {}
+
+static unsigned entry_checks;
+static uintptr_t checked_entry;
+static unsigned replacements;
+
+void Task_Replace(const char *name, void (*entry)(void *), void *param,
+                  enum task_privilege privilege) {
+  ++replacements;
+  TEST_CHECK((const void *)name != test_user_ram);
+  TEST_CHECK(name[0] == 'x' && name[1] == 0);
+  TEST_CHECK((uintptr_t)entry == 0x1235u);
+  TEST_CHECK(param == &test_user_ram[8] && privilege == T_USER);
+}
+
+int pTask_Entry_Is_Valid(void (*entry)(void *)) {
+  ++entry_checks;
+  checked_entry = (uintptr_t)entry;
+  return (checked_entry & 1u) != 0;
+}
 uint32_t pSystem_Call(uint32_t sysnum) {
   (void)sysnum;
   return 0;
@@ -479,11 +498,31 @@ static void Test_Sleep_Syscall(void) {
   TEST_CHECK(captured_sleep_ticks == 7);
 }
 
-static void Test_Execution_Stubs(void) {
-  uint32_t result = 0;
+static void Test_Execution(void) {
+  uint32_t result = SYSCALL_EXECUTE;
   current_task.state = T_RUNNING;
-  Syscall_Handler(SYSCALL_EXECUTE, 0, 0, 0, EXECUTE_FLAG_REPLACE, &result);
-  TEST_CHECK((int32_t)result == EOS_ERR_ERROR);
+  current_task.privilege = T_USER;
+  test_user_ram[0] = 'x';
+  test_user_ram[1] = 0;
+  uint32_t name = (uint32_t)test_user_ram;
+  uint32_t param = (uint32_t)&test_user_ram[8];
+  const uint32_t options[] = {0, 0x101u, 0x102u, 0x300u, 0x80000100u};
+  for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); ++i) {
+    Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, options[i], &result);
+    TEST_CHECK(entry_checks == 0 && replacements == 0);
+    TEST_CHECK(result == SYSCALL_EXECUTE);
+    TEST_CHECK(current_task.state == T_RUNNING);
+  }
+  current_task.privilege = T_KERNEL;
+  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, 0x100u, &result);
+  TEST_CHECK(entry_checks == 0 && replacements == 0);
+  current_task.privilege = T_USER;
+  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1234u, param, 0x100u, &result);
+  TEST_CHECK(entry_checks == 1 && checked_entry == 0x1234u);
+  Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, 0x100u, &result);
+  TEST_CHECK(replacements == 0);
+  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, 0x100u, &result);
+  TEST_CHECK(replacements == 1 && result == SYSCALL_EXECUTE);
   result = 0;
   Syscall_Handler(SYSCALL_EXECUTE_FILE, 0, LOAD_SLOT0, EXECUTE_FLAG_NONE, 0,
                   &result);
@@ -493,7 +532,7 @@ static void Test_Execution_Stubs(void) {
 
 int main(void) {
   current_task.tid = 5;
-  Test_Execution_Stubs();
+  Test_Execution();
   Test_Open_Path_Bounds();
   Test_Read_Write_Ranges();
   Test_Synchronization_Pointer_Range();

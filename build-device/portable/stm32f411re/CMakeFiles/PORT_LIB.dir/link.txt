@@ -1,2 +1,0 @@
-/usr/bin/arm-none-eabi-ar qc libPORT_LIB.a CMakeFiles/PORT_LIB.dir/context_switch.S.obj CMakeFiles/PORT_LIB.dir/flash.c.obj CMakeFiles/PORT_LIB.dir/irq.c.obj CMakeFiles/PORT_LIB.dir/rm_gpio.c.obj CMakeFiles/PORT_LIB.dir/startup.c.obj CMakeFiles/PORT_LIB.dir/task.c.obj CMakeFiles/PORT_LIB.dir/timer.c.obj CMakeFiles/PORT_LIB.dir/uart.c.obj CMakeFiles/PORT_LIB.dir/w25q64.c.obj CMakeFiles/PORT_LIB.dir/mpu.c.obj
-/usr/bin/arm-none-eabi-ranlib libPORT_LIB.a

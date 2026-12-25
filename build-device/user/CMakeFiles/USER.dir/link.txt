@@ -1,2 +1,0 @@
-/usr/bin/arm-none-eabi-ar qc libUSER.a CMakeFiles/USER.dir/io.c.obj CMakeFiles/USER.dir/resource_manager.c.obj CMakeFiles/USER.dir/sync.c.obj CMakeFiles/USER.dir/syscall.c.obj
-/usr/bin/arm-none-eabi-ranlib libUSER.a

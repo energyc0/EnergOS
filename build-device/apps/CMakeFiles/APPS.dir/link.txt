@@ -1,2 +1,0 @@
-/usr/bin/arm-none-eabi-ar qc libAPPS.a CMakeFiles/APPS.dir/bad_task.c.obj CMakeFiles/APPS.dir/file_opener.c.obj CMakeFiles/APPS.dir/printer.c.obj CMakeFiles/APPS.dir/shell.c.obj CMakeFiles/APPS.dir/__/tests/on_device/user_tests.c.obj
-/usr/bin/arm-none-eabi-ranlib libAPPS.a

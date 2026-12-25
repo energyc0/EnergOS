@@ -1,2 +1,0 @@
-/usr/bin/arm-none-eabi-ar qc libSYSCALL_ABI.a CMakeFiles/SYSCALL_ABI.dir/syscall.c.obj
-/usr/bin/arm-none-eabi-ranlib libSYSCALL_ABI.a

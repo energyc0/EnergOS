@@ -1,2 +1,0 @@
-/usr/bin/arm-none-eabi-ar qc libMIDDLEWARE.a CMakeFiles/MIDDLEWARE.dir/fs_lfs.c.obj
-/usr/bin/arm-none-eabi-ranlib libMIDDLEWARE.a

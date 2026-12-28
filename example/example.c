@@ -5,6 +5,8 @@
 
 #define FILENAME "example.txt"
 #define MESSAGE "Hello from file!\n"
+#define BUFSIZE 128
+static int buf[BUFSIZE];
 
 void main(void) {
   Write_Str("Hello, World!\n");
@@ -14,4 +16,9 @@ void main(void) {
   }
   Write(fd, MESSAGE, strlen(MESSAGE));
   Close(fd);
+
+  for (int i = 0; i < BUFSIZE; i++) {
+    buf[i] = i;
+    Write_Int(buf[i]);
+  }
 }

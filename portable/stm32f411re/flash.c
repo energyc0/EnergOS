@@ -14,27 +14,36 @@ typedef struct {
   uint32_t sector;
 } slot_flash_info_t;
 
-static const slot_flash_info_t slot_flash_info[]
-    __attribute__((section(".ramfunc_kernel.rodata"))) = {
-        [LOAD_SLOT0] = {
-            .regions = {
-                .text = {ENERGOS_USER0_FLASH_BASE, ENERGOS_USER0_FLASH_SIZE},
-                .data = {ENERGOS_USER0_RAM_BASE, ENERGOS_USER0_RAM_SIZE},
-            },
+static const slot_flash_info_t slot_flash_info[] __attribute__((
+    section(".ramfunc_kernel.rodata"))) = {
+    [LOAD_SLOT0] =
+        {
+            .regions =
+                {
+                    .text = {ENERGOS_USER0_FLASH_BASE,
+                             ENERGOS_USER0_FLASH_SIZE},
+                    .data = {ENERGOS_USER0_RAM_BASE, ENERGOS_USER0_RAM_SIZE},
+                },
             .sector = FLASH_SECTOR_1,
         },
-        [LOAD_SLOT1] = {
-            .regions = {
-                .text = {ENERGOS_USER1_FLASH_BASE, ENERGOS_USER1_FLASH_SIZE},
-                .data = {ENERGOS_USER1_RAM_BASE, ENERGOS_USER1_RAM_SIZE},
-            },
+    [LOAD_SLOT1] =
+        {
+            .regions =
+                {
+                    .text = {ENERGOS_USER1_FLASH_BASE,
+                             ENERGOS_USER1_FLASH_SIZE},
+                    .data = {ENERGOS_USER1_RAM_BASE, ENERGOS_USER1_RAM_SIZE},
+                },
             .sector = FLASH_SECTOR_2,
         },
-        [LOAD_SLOT2] = {
-            .regions = {
-                .text = {ENERGOS_USER2_FLASH_BASE, ENERGOS_USER2_FLASH_SIZE},
-                .data = {ENERGOS_USER2_RAM_BASE, ENERGOS_USER2_RAM_SIZE},
-            },
+    [LOAD_SLOT2] =
+        {
+            .regions =
+                {
+                    .text = {ENERGOS_USER2_FLASH_BASE,
+                             ENERGOS_USER2_FLASH_SIZE},
+                    .data = {ENERGOS_USER2_RAM_BASE, ENERGOS_USER2_RAM_SIZE},
+                },
             .sector = FLASH_SECTOR_3,
         },
 };

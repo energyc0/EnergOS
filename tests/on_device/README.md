@@ -1,5 +1,7 @@
 # NUCLEO-F411RE tests
 
+See the [test overview](../README.md) for QEMU and host tests.
+
 Build from the repository root in a separate directory. This uses the same
 toolchain and QEMU dependencies as the other test targets.
 
@@ -37,8 +39,8 @@ Press RESET to run again. A successful run ends with
 `ENERGOS TESTS FAIL <suite>:<line>`. For named kernel stages look up
 the line in `runner.c`. User assertions identify the line in `user_tests.c`.
 For `USER0 exit`, values 1–5 identify the assembly stages listed below.
-An interrupted log or a fault without PASS is
-a failed run. Allow 30 seconds from reset for a complete UART log.
+An interrupted log or a fault without PASS is a failed run.
+Allow 30 seconds from reset for a complete UART log.
 The supervisor timeout requires a functioning tick and scheduler.
 
 ## Coverage

@@ -323,7 +323,8 @@ void Syscall_Handler(uint32_t sysnum, uint32_t arg0, uint32_t arg1,
                                       (void *)arg2);
       break;
     case SYSCALL_EXECUTE:
-      Syscall_Execute((const char *)arg0, (task_entry_t)arg1, (void *)arg2, arg3);
+      Syscall_Execute((const char *)arg0, (task_entry_t)arg1, (void *)arg2,
+                      arg3);
       break;
     case SYSCALL_LOAD_TASK:
       *ret = (uint32_t)Syscall_Load_Task((const char *)arg0, (user_slot_t)arg1,

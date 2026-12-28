@@ -281,3 +281,20 @@ off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence) {
   struct fs_file* file = Get_Context_Fd(fd);
   return FS_Seek(file, offset, whence);
 }
+
+int Open_Fd(const char* filename, fs_open_flags flags) {
+  struct fs_file* file = FS_Open(filename, flags);
+  if (file == 0) return EOS_ERR_TO_UINT32(EOS_ERR_NO_ENTRY);
+
+  fd_entry_flags fd_flags = 0;
+  if (flags & FS_O_WRITE) fd_flags |= FDFL_WRITABLE;
+  if ((flags & FS_O_READ) == FS_O_READ) fd_flags |= FDFL_READABLE;
+
+  int fd = Alloc_Fd(FD_TYPE_FILE, fd_flags, file);
+  if (fd < 0) {
+    FS_Close(file);
+    return EOS_ERR_TO_UINT32(EOS_ERR_NO_MEM);
+  }
+
+  return fd;
+}

@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include "fs.h"
+#include "kernel/executable.h"
 #include "kernel/fd.h"
 #include "kernel/resource_manager.h"
 #include "kernel/syscall_defs.h"
@@ -13,7 +14,7 @@
 
 #define USER_RAM_SIZE 128u
 
-_Alignas(event_t) uint8_t test_user_ram[USER_RAM_SIZE];
+_Alignas(USER_RAM_SIZE) uint8_t test_user_ram[USER_RAM_SIZE];
 __asm__(
     ".global __user_ram_start\n"
     ".set __user_ram_start, test_user_ram\n"
@@ -30,8 +31,7 @@ struct fs_file {
 
 static task_t current_task;
 static struct fs_file test_file;
-static uint32_t fs_open_calls;
-static uint32_t fd_alloc_calls;
+static uint32_t open_fd_calls;
 static uint32_t read_fd_calls;
 static uint32_t write_fd_calls;
 static uint32_t mutex_lock_calls;
@@ -51,9 +51,6 @@ static event_flag_bits_t captured_event_wait_flags;
 static event_signal_flag_bits_t captured_event_signal_flags;
 static char opened_path[SYSCALL_MAX_STRING_SIZE];
 static fs_open_flags opened_flags;
-static int allocated_type;
-static fd_entry_flags allocated_flags;
-static void *allocated_context;
 static int captured_fd;
 static void *captured_buffer;
 static const void *captured_const_buffer;
@@ -77,7 +74,7 @@ task_t *Get_Task(tid_t tid) {
   return 0;
 }
 
-tid_t Task_Create(const char *name, void (*entry)(void *), void *param,
+tid_t Task_Create(const char *name, task_entry_t entry, void *param,
                   enum task_privilege privilege) {
   (void)name;
   (void)entry;
@@ -87,6 +84,10 @@ tid_t Task_Create(const char *name, void (*entry)(void *), void *param,
 }
 
 void Task_Free(task_t *task) { (void)task; }
+eos_err_code_t Task_Wait(tid_t tid) {
+  TEST_CHECK(tid == 42);
+  return EOS_ERR_BUSY;
+}
 void Kernel_Exit(void) {}
 void Kernel_Task_Sleep(uint32_t ticks) {
   captured_sleep_ticks = ticks;
@@ -103,7 +104,7 @@ static unsigned replacements;
 static enum task_privilege expected_privilege;
 static const char kernel_name[] = "k";
 
-void Task_Replace(const char *name, void (*entry)(void *), void *param,
+void Task_Replace(const char *name, task_entry_t entry, void *param,
                   enum task_privilege privilege) {
   ++replacements;
   TEST_CHECK((const void *)name != test_user_ram);
@@ -114,7 +115,7 @@ void Task_Replace(const char *name, void (*entry)(void *), void *param,
   TEST_CHECK(param == &test_user_ram[8]);
 }
 
-int pTask_Entry_Is_Valid(void (*entry)(void *)) {
+int pTask_Entry_Is_Valid(task_entry_t entry) {
   ++entry_checks;
   checked_entry = (uintptr_t)entry;
   return (checked_entry & 1u) != 0;
@@ -205,15 +206,7 @@ enum fd_type Get_Type_Fd(int fd) {
   return fd == 7 ? FD_TYPE_FILE : FD_TYPE_INVALID;
 }
 void *Get_Context_Fd(int fd) { return fd == 7 ? &test_file : 0; }
-int Alloc_Fd(enum fd_type type, fd_entry_flags flags, void *context) {
-  allocated_type = type;
-  allocated_flags = flags;
-  allocated_context = context;
-  fd_alloc_calls++;
-  return 7;
-}
-
-struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
+int Open_Fd(const char *path, fs_open_flags flags) {
   size_t i = 0;
   while (path[i] != '\0' && i < sizeof(opened_path) - 1) {
     opened_path[i] = path[i];
@@ -221,8 +214,8 @@ struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
   }
   opened_path[i] = '\0';
   opened_flags = flags;
-  fs_open_calls++;
-  return &test_file;
+  open_fd_calls++;
+  return 7;
 }
 eos_err_code_t FS_Close(struct fs_file *file) {
   (void)file;
@@ -290,35 +283,32 @@ static void Test_Open_Path_Bounds(void) {
   Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)&test_user_ram[8],
                   FS_O_RDWR | FS_O_CREAT, 0, 0, &result);
   TEST_CHECK(result == 7);
-  TEST_CHECK(fs_open_calls == 1 && fd_alloc_calls == 1);
+  TEST_CHECK(open_fd_calls == 1);
   TEST_CHECK(opened_path[0] == '/' && opened_path[1] == 'u' &&
              opened_path[2] == 's' && opened_path[3] == 'r' &&
              opened_path[4] == '\0');
   TEST_CHECK(opened_flags == (FS_O_RDWR | FS_O_CREAT));
-  TEST_CHECK(allocated_type == FD_TYPE_FILE);
-  TEST_CHECK(allocated_flags == (FDFL_READABLE | FDFL_WRITABLE));
-  TEST_CHECK(allocated_context == &test_file);
   Syscall_Handler(SYSCALL_CLOSE, 7, 0, 0, 0, &result);
   TEST_CHECK(captured_fd == 7 && result == (uint32_t)EOS_ERR_IO);
 
   Syscall_Handler(SYSCALL_OPEN, 0, FS_O_READ, 0, 0, &result);
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
-             fs_open_calls == 1);
+             open_fd_calls == 1);
   Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)kernel_path, FS_O_READ, 0,
                   0, &result);
-  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && fs_open_calls == 1);
+  TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && open_fd_calls == 1);
 
   for (uint32_t i = 0; i < USER_RAM_SIZE; i++) test_user_ram[i] = 'x';
   Syscall_Handler(SYSCALL_OPEN, (uint32_t)(uintptr_t)test_user_ram, FS_O_READ,
                   0, 0, &result);
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
-             fs_open_calls == 1);
+             open_fd_calls == 1);
 
   test_user_ram[USER_RAM_SIZE - 1] = '\0';
   Syscall_Handler(SYSCALL_OPEN,
                   (uint32_t)(uintptr_t)&test_user_ram[USER_RAM_SIZE - 1],
                   FS_O_READ, 0, 0, &result);
-  TEST_CHECK(result == 7 && fs_open_calls == 2);
+  TEST_CHECK(result == 7 && open_fd_calls == 2);
   TEST_CHECK(opened_path[0] == '\0');
 }
 
@@ -357,6 +347,9 @@ static void Test_Read_Write_Ranges(void) {
   Syscall_Handler(SYSCALL_WRITE, 4, (uint32_t)(uintptr_t)external_buffer, 1, 0,
                   &result);
   TEST_CHECK(result == (uint32_t)EOS_ERR_FAULT && write_fd_calls == 1);
+  Syscall_Handler(SYSCALL_WRITE, 4, 0, 0, 0, &result);
+  TEST_CHECK(result == 17 && write_fd_calls == 2);
+  TEST_CHECK(captured_const_buffer == NULL && captured_length == 0);
 }
 
 static void Test_Synchronization_Pointer_Range(void) {
@@ -382,7 +375,7 @@ static void Test_Synchronization_Pointer_Range(void) {
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT);
   TEST_CHECK(mutex_lock_calls == calls_before + 1);
 
-  uint32_t misaligned = (uintptr_t)&test_user_ram[17];
+  uintptr_t misaligned = (uintptr_t)&test_user_ram[17];
   Syscall_Handler(SYSCALL_MUTEX_LOCK, misaligned, 0, 0, 0, &result);
   TEST_CHECK(result == (uint32_t)EOS_ERR_INVALID_ARGUMENT &&
              mutex_lock_calls == calls_before + 1);
@@ -520,55 +513,153 @@ static void Test_Execution(void) {
   expected_privilege = T_USER;
   test_user_ram[0] = 'x';
   test_user_ram[1] = 0;
-  uint32_t name = (uint32_t)test_user_ram;
-  uint32_t param = (uint32_t)&test_user_ram[8];
-  const uint32_t options[] = {0, 0x101u, 0x102u, 0x300u, 0x80000100u};
-  for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); ++i) {
-    Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, options[i], &result);
+  uintptr_t name = (uintptr_t)test_user_ram;
+  uintptr_t param = (uintptr_t)&test_user_ram[8];
+  const uint32_t invalid[] = {T_KERNEL, 2u, 0x100u, 0x101u, 0x80000100u};
+  for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, invalid[i], &result);
     TEST_CHECK(entry_checks == 0 && replacements == 0);
     TEST_CHECK(result == SYSCALL_EXECUTE);
     TEST_CHECK(current_task.state == T_RUNNING);
   }
-  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1234u, param, 0x100u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1234u, param, T_USER, &result);
   TEST_CHECK(entry_checks == 1 && checked_entry == 0x1234u);
-  Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, 0x100u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, T_USER, &result);
   TEST_CHECK(replacements == 0);
-  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, 0x100u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, name, 0x1235u, param, T_USER, &result);
   TEST_CHECK(replacements == 1 && result == SYSCALL_EXECUTE);
-  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
-                  0x100u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, (uintptr_t)kernel_name, 0x1235u, param,
+                  T_USER, &result);
   TEST_CHECK(replacements == 1);
   current_task.privilege = T_KERNEL;
   char unterminated[TASK_NAME_MAX_SIZE];
   for (size_t i = 0; i < sizeof(unterminated); ++i) unterminated[i] = 'k';
-  Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, 0x101u, &result);
-  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)unterminated, 0x1235u, param,
-                  0x101u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, 0, 0x1235u, param, T_KERNEL, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, (uintptr_t)unterminated, 0x1235u, param,
+                  T_KERNEL, &result);
   TEST_CHECK(replacements == 1);
   expected_privilege = T_KERNEL;
-  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
-                  0x101u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, (uintptr_t)kernel_name, 0x1235u, param,
+                  T_KERNEL, &result);
   TEST_CHECK(replacements == 2 && result == SYSCALL_EXECUTE);
   expected_privilege = T_USER;
-  Syscall_Handler(SYSCALL_EXECUTE, (uint32_t)kernel_name, 0x1235u, param,
-                  0x100u, &result);
+  Syscall_Handler(SYSCALL_EXECUTE, (uintptr_t)kernel_name, 0x1235u, param,
+                  T_USER, &result);
   TEST_CHECK(replacements == 3 && result == SYSCALL_EXECUTE);
   current_task.privilege = T_USER;
-  result = 0;
-  Syscall_Handler(SYSCALL_EXECUTE_FILE, 0, LOAD_SLOT0, EXECUTE_FLAG_NONE, 0,
+}
+
+static unsigned load_calls;
+
+eos_err_code_t ENX_Start_Loading(const char *filename, user_slot_t slot,
+                                 enx_result_t *output) {
+  TEST_CHECK(filename == (const char *)&test_user_ram[USER_RAM_SIZE - 2]);
+  TEST_CHECK(slot == LOAD_SLOT0 && (void *)output == test_user_ram);
+  ++load_calls;
+  return EOS_ERR_OK;
+}
+
+static void Test_Load_Path_Bounds(void) {
+  uint32_t result;
+  uintptr_t output = (uintptr_t)test_user_ram;
+  uintptr_t path = output + USER_RAM_SIZE - 2;
+  test_user_ram[USER_RAM_SIZE - 2] = 'x';
+  test_user_ram[USER_RAM_SIZE - 1] = 0;
+  Syscall_Handler(SYSCALL_LOAD_TASK, path, LOAD_SLOT0, output, 0, &result);
+  TEST_CHECK(result == EOS_ERR_OK && load_calls == 1);
+  test_user_ram[USER_RAM_SIZE - 1] = 'x';
+  Syscall_Handler(SYSCALL_LOAD_TASK, path, LOAD_SLOT0, output, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_NOT_PERMITTED && load_calls == 1);
+  Syscall_Handler(SYSCALL_LOAD_TASK, UINT32_MAX, LOAD_SLOT0, output, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_NOT_PERMITTED && load_calls == 1);
+  for (size_t i = 0; i < USER_RAM_SIZE; ++i) test_user_ram[i] = 'x';
+  Syscall_Handler(SYSCALL_LOAD_TASK, output, LOAD_SLOT0, output, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_INVALID_ARGUMENT && load_calls == 1);
+  TEST_CHECK(current_task.state == T_RUNNING && open_fd_calls == 0);
+}
+
+static void Test_Slot_Buffers(void) {
+  static const char path[] __attribute__((section(".test_slot"))) =
+      "example.txt";
+  const region_t text = {0x08004000u, 0x4000u};
+  const region_t data = {0x2001a000u, 0x2000u};
+  const region_t guard = {0x2001a100u, GUARD_REGION_SIZE};
+  current_task.regions = (mpu_regions_t){
+      .text = text, .data = data, .stack = {guard.base + guard.size, 0x1e00u}};
+  TEST_CHECK(!pMpu_Set_Region(&current_task.text, &text, MPU_ACC_FULL_RO_X));
+  TEST_CHECK(!pMpu_Set_Region(&current_task.data, &data, MPU_ACC_FULL_RW));
+  TEST_CHECK(!pMpu_Set_Region(&current_task.stack_guard, &guard, MPU_ACC_NONE));
+
+  uint32_t result;
+  unsigned writes = write_fd_calls;
+  Syscall_Handler(SYSCALL_WRITE, 4, text.base + 0x44, 14, 0, &result);
+  TEST_CHECK(result == 17 && write_fd_calls == writes + 1);
+  Syscall_Handler(SYSCALL_WRITE, 4, 0x08020000u, 1, 0, &result);
+  TEST_CHECK(result == 17 && write_fd_calls == writes + 2);
+  const uintptr_t invalid[] = {text.base - 1,
+                               text.base + text.size - 1,
+                               0x08008000u,
+                               0x08024000u,
+                               guard.base - 1,
+                               guard.base,
+                               data.base + data.size - 1,
+                               UINTPTR_MAX};
+  for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    Syscall_Handler(SYSCALL_WRITE, 4, invalid[i], 2, 0, &result);
+    TEST_CHECK((int32_t)result == EOS_ERR_FAULT &&
+               write_fd_calls == writes + 2);
+  }
+  Syscall_Handler(SYSCALL_READ, 2, text.base, 1, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_FAULT);
+  Syscall_Handler(SYSCALL_READ, 2, guard.base, 1, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_FAULT);
+  Syscall_Handler(SYSCALL_READ, 2, guard.base + guard.size, 1, 0, &result);
+  TEST_CHECK(result == 23);
+  unsigned reads = read_fd_calls;
+  const uintptr_t denied[] = {guard.base - 1, guard.base + guard.size - 1,
+                              data.base + data.size, 0x08020000u};
+  for (size_t i = 0; i < sizeof(denied) / sizeof(denied[0]); ++i) {
+    Syscall_Handler(SYSCALL_READ, 2, denied[i], 2, 0, &result);
+    TEST_CHECK((int32_t)result == EOS_ERR_FAULT && read_fd_calls == reads);
+  }
+  Syscall_Handler(SYSCALL_READ, 2, data.base, guard.base - data.base, 0,
                   &result);
-  TEST_CHECK((int32_t)result == EOS_ERR_ERROR);
-  TEST_CHECK(current_task.state == T_RUNNING && fs_open_calls == 0);
+  TEST_CHECK(result == 23 && read_fd_calls == reads + 1);
+  Syscall_Handler(SYSCALL_WRITE, 4, text.base, text.size, 0, &result);
+  TEST_CHECK(result == 17 && write_fd_calls == writes + 3);
+  Syscall_Handler(SYSCALL_WRITE, 4, text.base, UINT32_MAX, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_FAULT && write_fd_calls == writes + 3);
+
+  // The linker places this string in USER1, outside the active USER0 slot.
+  unsigned opens = open_fd_calls;
+  Syscall_Handler(SYSCALL_OPEN, (uintptr_t)path, FS_O_READ, 0, 0, &result);
+  TEST_CHECK((int32_t)result == EOS_ERR_FAULT && open_fd_calls == opens);
+  current_task.regions.text.base = 0x08008000u;
+  TEST_CHECK(!pMpu_Set_Region(&current_task.text, &current_task.regions.text,
+                              MPU_ACC_FULL_RO_X));
+  Syscall_Handler(SYSCALL_OPEN, (uintptr_t)path, FS_O_READ, 0, 0, &result);
+  TEST_CHECK(result == 7 && open_fd_calls == opens + 1);
+  for (size_t i = 0; i < sizeof(path); ++i)
+    TEST_CHECK(opened_path[i] == path[i]);
 }
 
 int main(void) {
+  const region_t ram = {(uintptr_t)test_user_ram, USER_RAM_SIZE};
+  TEST_CHECK(!pMpu_Set_Region(&current_task.data, &ram, MPU_ACC_FULL_RW));
+  current_task.regions.data = ram;
+  current_task.regions.stack = ram;
   current_task.tid = 5;
+  uint32_t wait_result = 0;
+  Syscall_Handler(SYSCALL_WAIT, 42, 0, 0, 0, &wait_result);
+  TEST_CHECK((int32_t)wait_result == EOS_ERR_BUSY);
   Test_Execution();
+  Test_Load_Path_Bounds();
   Test_Open_Path_Bounds();
   Test_Read_Write_Ranges();
   Test_Synchronization_Pointer_Range();
   Test_Event_Syscalls();
   Test_Resource_Manager_Syscalls();
   Test_Sleep_Syscall();
+  Test_Slot_Buffers();
   TEST_PASS("syscall handler tests passed");
 }

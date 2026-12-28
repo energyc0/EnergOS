@@ -65,7 +65,6 @@ add_compile_options(
     -Werror
     -Wunused-result
     -Wno-main
-    -O0
     -ffunction-sections
     -fdata-sections
     -fno-pic

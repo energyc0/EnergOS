@@ -33,7 +33,7 @@ static void Zombie_Task(void* param);
 
 typedef struct {
   const char* name;
-  void (*fn)(void* param);
+  task_entry_t fn;
   const char* help;
 } ShellCmd;
 

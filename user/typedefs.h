@@ -7,6 +7,7 @@
 
 /* Task identifier. Assigned monotonically and never reused. */
 typedef uint32_t tid_t;
+typedef void (*task_entry_t)(void*);
 
 typedef enum {
   LOAD_SLOT0 = 0,
@@ -16,16 +17,6 @@ typedef enum {
   LOAD_SLOT4 = 4,
   LOAD_SLOT_COUNT
 } user_slot_t;
-
-#define EXECUTE_PRIVILEGE_MASK 0xFFu
-#define EXECUTE_FLAGS_SHIFT 8u
-
-enum execute_flag_bits_t {
-  EXECUTE_FLAG_NONE = 0,
-  EXECUTE_FLAG_REPLACE = 1u << 0,
-};
-
-#define EXECUTE_FLAG_MASK ((uint32_t)EXECUTE_FLAG_REPLACE)
 
 typedef enum energos_err_code {
   EOS_ERR_ERROR = -1,
@@ -111,15 +102,18 @@ typedef eos_err_code_t sync_result_t;
 #define S_REENTER EOS_ERR_BUSY
 #define S_INVALID_ARGUMENT EOS_ERR_INVALID_ARGUMENT
 
-#define FS_O_READ 0x0001    // Open a file as read only
-#define FS_O_WRITE 0x0002   // Open a file as write only
-#define FS_O_RDWR 0x0003    // Open a file as read and write
-#define FS_O_CREAT 0x0100   // Create a file if it does not exist
-#define FS_O_EXCL 0x0200    // Fail if a file already exists
-#define FS_O_TRUNC 0x0400   // Truncate the existing file to zero size
-#define FS_O_APPEND 0x0800  // Move to end of file on every write
-
 typedef uint32_t fs_open_flags;
+
+#define FS_O_READ ((fs_open_flags)0x0001)   // Open a file as read only
+#define FS_O_WRITE ((fs_open_flags)0x0002)  // Open a file as write only
+#define FS_O_RDWR ((fs_open_flags)0x0003)   // Open a file as read and write
+#define FS_O_CREAT \
+  ((fs_open_flags)0x0100)                  // Create a file if it does not exist
+#define FS_O_EXCL ((fs_open_flags)0x0200)  // Fail if a file already exists
+#define FS_O_TRUNC \
+  ((fs_open_flags)0x0400)  // Truncate the existing file to zero size
+#define FS_O_APPEND \
+  ((fs_open_flags)0x0800)  // Move to end of file on every write
 
 enum seek_mode {
   FS_SEEK_SET,  // The file offset is set to offset bytes.
@@ -134,5 +128,12 @@ typedef int32_t off_t;
 #define FD_STDIN 0
 #define FD_STDOUT 1
 #define FD_STDERR 2
+
+// These fields need to be read after ENX_Loader_Task
+typedef struct {
+  eos_err_code_t error;
+  task_entry_t entry;
+  enum task_privilege image_privilege;
+} enx_result_t;
 
 #endif

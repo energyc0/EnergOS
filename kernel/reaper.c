@@ -42,7 +42,7 @@ static void Reap_Task(task_t* task) {
 #ifdef USE_MPU
   // User events live in static user RAM, which is not mapped while the kernel
   // reaper task runs.
-  pMpu_Region_State_t user_ram = pMpu_Open_User_RAM();
+  mpu_config_t user_ram = pMpu_Open_User_RAM();
   Event_Remove_Task(task);
   pMpu_Close_User_RAM(user_ram);
 #else

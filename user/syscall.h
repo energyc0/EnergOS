@@ -15,15 +15,19 @@ void Exit(void);
 // Returns the task ID of the new task.
 // param is passed unchanged; its storage must remain valid while the task uses
 // it.
-tid_t Create(const char *name, void (*entry)(void *param), void *param);
+tid_t Create(const char *name, task_entry_t entry, void *param);
 
 // Release held synchronization primitives before requesting replacement.
 // A successful replacement keeps the caller's TID and does not return.
 // Execute returns only on failure.
-void Execute(const char *name, void (*entry)(void *param), void *param,
-             enum task_privilege privilege, enum execute_flag_bits_t flag_bits);
-int32_t Execute_File(const char *filename, user_slot_t slot,
-                     enum execute_flag_bits_t flag_bits);
+void Execute(const char *name, task_entry_t entry, void *param,
+             enum task_privilege privilege);
+
+// Load an ENX image without starting it. On success, pass *entry to Execute.
+// On failure, return a negative error and leave *entry
+// unchanged.
+eos_err_code_t Load_Task(const char *filename, user_slot_t slot,
+                         task_entry_t *entry);
 
 void Print_Task_List(void);
 
@@ -36,9 +40,17 @@ void Sleep(uint32_t ticks);
 // Try to wakeup the task from sleeping state.
 uint32_t Wakeup(tid_t tid);
 
-// Wait for task to terminate and return.
-// Returns the task ID of the terminated task, or 0 if the task ID is invalid.
-tid_t Wait(tid_t tid);
+// Wait for the task identified by tid to finish cleanup.
+// Replacing the task preserves its TID and does not wake callers.
+//
+// EOS_ERR_OK               The task finished, or its unused slot still
+//                          holds the requested TID.
+// EOS_ERR_NO_ENTRY         No slot holds this TID, including after reuse.
+// EOS_ERR_INVALID_ARGUMENT The TID is zero or belongs to the caller.
+// EOS_ERR_BUSY             Waiting would create a cycle of task waits.
+//
+// Applications using the former TID return value must be rebuilt.
+eos_err_code_t Wait(tid_t tid);
 
 // Read up to len bytes from fd into buf; returns the count read.
 size_t Read(int fd, void *buf, size_t len);

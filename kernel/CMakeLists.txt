@@ -4,6 +4,7 @@ add_executable(${FIRMWARE_NAME}.elf
     task.c
     reaper.c
     uart_queue.c
+    executable.c
     file_rx_tx.c
     sync.c
     critical.c

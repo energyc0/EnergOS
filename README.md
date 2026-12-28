@@ -146,11 +146,10 @@ in the toolchain file before configuring the project.
 
 ## Task execution and replacement
 
-`Execute(name, entry, param, privilege, flags)` replaces the calling
+`Execute(name, entry, param, privilege)` replaces the calling
 task through SVCall. Both kernel and user tasks must use this interface.
 The caller must run in Thread mode using PSP with interrupts enabled.
 
-Replacement requires `EXECUTE_FLAG_REPLACE`.
 Kernel tasks can start both kernel and user tasks.
 User tasks cannot elevate their privileges.
 
@@ -242,20 +241,21 @@ Per-task regions installed on every context switch:
   monolithic image (128 KiB) or their flash slot.
 - 7 — stack guard, 256 bytes with no access.
 
-Ordinary kernel tasks disable regions 4 and 5. The port temporarily uses
-region 4 for privileged access to static user RAM during stack initialization
-and event cleanup, then restores the previous mapping.
+Ordinary kernel tasks explicitly map kernel RAM and text in regions 4 and 5.
+The port temporarily uses region 4 for privileged access to static user RAM
+during stack initialization and event cleanup, then restores its prior state.
+Tasks with the same privilege inherit their parent's text and data bounds.
+Each child needs a separate stack accessible in its address space.
 
-At reset the firmware copies `.ramfunc_kernel` from Flash to the 2 KiB
-window at `0x2000E800`, immediately below the 4 KiB main stack. To execute
-the Flash driver, create a `T_KERNEL` task via `Task_Create_With_Region`.
-Use `ENERGOS_RAMFUNC_KERNEL_BASE` and `pMpu_Size_Field(ENERGOS_RAMFUNC_KERNEL_SIZE)`
-for text and `ENERGOS_SRAM_BASE` and `pMpu_Size_Field(ENERGOS_SRAM_KERNEL_SIZE)`
-for data. The privileged read-only executable region 5 takes priority
-over region 4, which covers all 64 KiB of kernel SRAM as RW and XN.
-The scheduler reinstalls both regions on each context switch.
-The ENX loader is still outside the firmware build. The driver requires
-a separate writable mapping for the target Flash slot before programming.
+At reset the firmware copies `.ramfunc_kernel` into the 2 KiB window at
+`0x2000E800`. Pass TEXT, DATA and STACK as `const region_t *` to
+`Task_Create_With_Region`. The function copies the configuration during
+creation. Pass NULL for both TEXT and DATA to inherit them, or NULL for STACK
+to select a separate static stack. A supplied stack must have a reserved
+guard area directly below it. The ENX loader executes in this RAM window
+and maps the target Flash slot as writable, non-executable data.
+The port rejects boundaries it cannot represent exactly. Context switches
+install the prepared text, data and guard configurations.
 
 Flash layout:
 

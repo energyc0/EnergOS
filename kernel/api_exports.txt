@@ -91,10 +91,9 @@ pJump_Task
 pPend_Task_Switch
 pMpu_Open_User_RAM
 pMpu_Close_User_RAM
-pMpu_Size_Field
-Mpu_Set_Monolithic_Kernel_Region
-Mpu_Set_Monolithic_User_Region
-Mpu_Set_Loadable_Region
+pMpu_Set_Region
+pMpu_Builtin_Regions
+pMpu_Is_Slot_Address
 
 # portable/time.h and board.h
 pGet_Tick

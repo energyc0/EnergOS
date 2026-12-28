@@ -12,30 +12,35 @@
 
 extern void Zombie_Task(void);
 
-#define MPU_GUARD_RASR MPU_RASR_VALUE(MPU_RASR_SIZE, MPU_AP_NO_ACCESS, 1u)
+task_entry_t pGet_Text_Entry(uintptr_t entry) {
+  return (task_entry_t)(entry | 1u);
+}
 
-int pTask_Entry_Is_Valid(void (*entry)(void *param)) {
+int pTask_Entry_Is_Valid(task_entry_t entry) {
   // TODO: Validate the entry against the task's executable MPU region.
   return ((uintptr_t)entry & 1u) != 0;
 }
 
 #ifndef USE_MPU
-uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
+uintptr_t pTask_Stack_Init(uintptr_t stack_address, task_entry_t task_entry,
                            void *param, enum task_privilege privilege,
                            uint32_t stack_canary) {
+  uint32_t *stack_top = (uint32_t *)stack_address;
   // Set stack canary
   stack_top -= STACK_CANARY_TIMES;
   for (uint32_t i = 0; i < STACK_CANARY_TIMES; i++) stack_top[i] = stack_canary;
 #else
-uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
-                           void *param, enum task_privilege privilege) {
+uintptr_t pTask_Stack_Init(uintptr_t stack_address, task_entry_t task_entry,
+                           void *param, enum task_privilege privilege,
+                           const mpu_config_t *data) {
+  uint32_t *stack_top = (uint32_t *)stack_address;
 #endif
 
 #ifdef USE_MPU
-  // A monolithic user stack lives in static user RAM, which is not mapped
-  // while a kernel task or early boot code creates the task.
-  pMpu_Region_State_t user_ram = {0};
-  if (privilege == T_USER) user_ram = pMpu_Open_User_RAM();
+  // The target stack may be outside the current task's DATA mapping.
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  mpu_config_t saved = pMpu_Open_Data(data);
 #endif
 
   // Create exception frame
@@ -54,10 +59,11 @@ uint32_t *pTask_Stack_Init(uint32_t *stack_top, void (*task_entry)(void *param),
   stack_top -= 8;               // Reserve space for R4-R11
 
 #ifdef USE_MPU
-  if (privilege == T_USER) pMpu_Close_User_RAM(user_ram);
+  pMpu_Close_User_RAM(saved);
+  __set_PRIMASK(primask);
 #endif
 
-  return stack_top;
+  return (uintptr_t)stack_top;
 }
 
 _Static_assert(1 << (MPU_RASR_SIZE + 1) == GUARD_REGION_SIZE,
@@ -69,25 +75,7 @@ void pSet_Current_Task_Context(void) {
 
   if (task->privilege == T_USER) control |= 1u;  // drop privileges
 
-  // Configure the task executable and data regions before dropping privileges.
-  // if text_region_base != 0 then data_region_base != 0 and their sizes.
-  if (task->text_region_base != 0) {
-    Mpu_Set_Loadable_Region(
-        task->text_region_base, task->text_region_size_field,
-        task->data_region_base, task->data_region_size_field, task->privilege);
-  } else if (task->privilege == T_KERNEL) {
-    Mpu_Set_Monolithic_Kernel_Region();
-  } else {
-    Mpu_Set_Monolithic_User_Region();
-  }
-
-  // The guard region is the dedicated no-access slot directly below the task
-  // stack (see Init_Task()). Region 7 has the highest priority among the MPU
-  // regions.
-  Mpu_Set_Region(MPU_REGION_GUARD, (uint32_t)task->guard_base, MPU_GUARD_RASR);
-
-  __DSB();
-  __ISB();
+  pMpu_Apply(&task->text, &task->data, &task->stack_guard);
 
   __asm volatile("msr control, %0\n\tisb" : : "r"(control) : "memory");
 }

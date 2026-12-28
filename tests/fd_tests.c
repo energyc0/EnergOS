@@ -48,6 +48,17 @@ sync_result_t Kernel_Mutex_Unlock(mutex_t *mutex) {
   return S_SUCCESS;
 }
 
+struct fs_file {
+  uint32_t marker;
+};
+
+static struct fs_file image;
+
+struct fs_file *FS_Open(const char *path, fs_open_flags flags) {
+  TEST_CHECK(!locked && (flags & FS_O_READ));
+  return path[0] ? &image : 0;
+}
+
 size_t FS_Read(struct fs_file *file, void *buf, size_t len) {
   last_context = file;
   last_buffer = buf;
@@ -230,6 +241,9 @@ static void Test_Exhaustion_And_Standard_Reinitialization(void) {
     allocated[count++] = fd;
   }
   TEST_CHECK(count == FD_NUM - 3);
+  unsigned before = file_closes;
+  TEST_CHECK(Open_Fd("demo.enx", FS_O_READ) == EOS_ERR_NO_MEM);
+  TEST_CHECK(file_closes == before + 1 && last_context == &image);
   TEST_CHECK(Alloc_Fd(FD_TYPE_UART_QUEUE, 0, 0) == -1);
   for (uint32_t i = 0; i < count; i++)
     TEST_CHECK(Close_Fd(allocated[i]) == EOS_ERR_OK);
@@ -248,6 +262,27 @@ static void Test_Exhaustion_And_Standard_Reinitialization(void) {
   TEST_CHECK(Close_Fd(fd) == EOS_ERR_OK);
   TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
   TEST_CHECK(Get_Type_Fd(FD_STDOUT) == FD_TYPE_UART_QUEUE);
+}
+
+static void Test_Open_Fd(void) {
+  TEST_CHECK(Open_Fd("", FS_O_READ) == EOS_ERR_NO_ENTRY);
+  int fd = Open_Fd("demo.enx", FS_O_READ);
+  void *ctx = 0;
+  TEST_CHECK(fd >= 3);
+  TEST_CHECK(Get_Fd_Context(fd, FD_TYPE_FILE, FDFL_READABLE, &ctx) ==
+             EOS_ERR_OK);
+  TEST_CHECK(ctx == &image);
+  TEST_CHECK(Get_Fd_Context(fd, FD_TYPE_FILE, FDFL_WRITABLE, &ctx) ==
+             EOS_ERR_BAD_HANDLE);
+  current_task = &task_b;
+  TEST_CHECK(Get_Type_Fd(fd) == FD_TYPE_INVALID);
+  TEST_CHECK(Close_Fd(fd) == EOS_ERR_BAD_FD);
+  current_task = &task_a;
+  TEST_CHECK(Close_Fd(fd) == EOS_ERR_OK);
+  fd = Open_Fd("data", FS_O_RDWR | FS_O_CREAT);
+  TEST_CHECK(Get_Fd_Context(fd, FD_TYPE_FILE, FDFL_READABLE | FDFL_WRITABLE,
+                            &ctx) == EOS_ERR_OK);
+  TEST_CHECK(ctx == &image && Close_Fd(fd) == EOS_ERR_OK);
 }
 
 static void Test_Close_And_Release(void) {
@@ -291,6 +326,7 @@ int main(void) {
   Test_Standard_Descriptors();
   TEST_CHECK(file_closes == 0 && gpio_closes == 0);
   Test_Allocated_Descriptors();
+  Test_Open_Fd();
   Test_Close_And_Release();
   Test_Exhaustion_And_Standard_Reinitialization();
   TEST_PASS("fd tests passed");

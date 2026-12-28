@@ -19,6 +19,9 @@ size_t itox(uint32_t value, char *destination, size_t destination_size);
 
 #define BUFLEN(buf) (sizeof(buf) / sizeof(buf[0]))
 
+#define CONTAINER_OF(ptr, type, member) \
+  ((type *)((unsigned char *)(ptr) - offsetof(type, member)))
+
 #define INT_BUFFER_SIZE 12
 #define HEX_BUFFER_SIZE 11
 

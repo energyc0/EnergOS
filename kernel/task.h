@@ -6,12 +6,17 @@
 
 #include "portable/kernel_config.h"
 #include "typedefs.h"
+
+#ifdef USE_MPU
+#include PORTABLE_MPU_CONFIG_HEADER
+#endif
+
 /*
   T_UNUSED - task slot is free and can be reused.
   T_READY - task is ready to execute.
   T_RUNNING - this is the current task.
   T_WAITING - task is sleeping and can be awakened by Wakeup().
-  T_BLOCKED - task is blocked by a sync primitive.
+  T_BLOCKED - task is waiting for an event or another task.
   T_ZOMBIE - task has been deleted and waits for the reaper to free it.
 */
 enum task_state {
@@ -23,54 +28,63 @@ enum task_state {
   T_ZOMBIE
 };
 
-// The first member of the struct task is the stack pointer,
-// so we can cast a task_t* to a uint32_t* and get the stack pointer
+// Context-switch assembly reads the saved stack address at offset zero.
 typedef struct task {
   // Private members of the task_t struct.
   // These should only be accessed by the task itself or the kernel.
-  uint32_t *sp;
-  uint32_t *stack_top;  // Initial stack pointer before context initialization.
+  uintptr_t sp;
+#ifdef USE_MPU
+  mpu_regions_t regions;
+#else
+  uintptr_t stack_top;  // Initial stack pointer before context initialization.
+#endif
   enum task_privilege privilege;
-  void (*entry)(void *param);
+  task_entry_t entry;
   char name[TASK_NAME_MAX_SIZE];
 #ifdef USE_MPU
-  uint32_t *guard_base;
 
-  // Region bases may be null, then configure to all user or kernel space.
-  // Else configure to text_region_base/text_region_size_field and
-  // data_region_base/data_region_size_field.
-
-  uint32_t *text_region_base;
-  uint32_t *data_region_base;
   // These values must be precomputed for faster context switching.
   // Platform dependent computation used when changing regions.
-  size_t text_region_size_field;
-  size_t data_region_size_field;
+  mpu_config_t text;
+  mpu_config_t data;
+  mpu_config_t stack_guard;
 #endif
 
   // Public memebers of the task_t struct.
   // These can be accessed by other tasks
   // so to access them need to lock task_mutex or disable interrupts.
   enum task_state state;
-  mutex_t task_mutex;    // Mutex to access task data
-  uint32_t wakeup_time;  // Time when the task should wake up, in milliseconds
-  list_t wait_node;
-  event_t *wait_event;  // Event whose wait queue contains wait_node, or NULL
+  mutex_t task_mutex;  // Mutex to access task data
+  union {
+    uint32_t wakeup_time;      // T_WAITING
+    struct task *wait_target;  // T_BLOCKED with no event
+  };
+  list_t wait_node;  // value points to the event while queued, otherwise NULL.
+  list_t *waiters_list_root;  // Tasks waiting for this TID to exit.
   event_wait_bits_t wait_mask;
   event_flag_bits_t wait_flags;
   tid_t tid;
 } task_t;
 
-tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
+static inline uintptr_t Task_Stack_Top(const task_t *task) {
+#ifdef USE_MPU
+  return task->regions.stack.base + task->regions.stack.size;
+#else
+  return task->stack_top;
+#endif
+}
+
+tid_t Task_Create(const char *name, task_entry_t entry, void *param,
                   enum task_privilege privilege);
 
 #ifdef USE_MPU
-tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
-                              void *param, enum task_privilege privilege,
-                              uint32_t *text_region_base,
-                              size_t text_region_size_field,
-                              uint32_t *data_region_base,
-                              size_t data_region_size_field);
+// NULL text and data together inherit the current task's configurations.
+// NULL stack selects a fresh static stack. An explicit stack must be private
+// to the new task, with GUARD_REGION_SIZE bytes reserved immediately below it.
+tid_t Task_Create_With_Region(const char *name, task_entry_t entry, void *param,
+                              enum task_privilege privilege,
+                              const region_t *text, const region_t *data,
+                              const region_t *stack);
 #endif
 
 // Replace the current task while preserving its slot and TID.
@@ -78,13 +92,21 @@ tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
 // Must be called from the Execute syscall handler.
 // Both kernel and user tasks resume through exception return.
 // The name is copied. param must remain valid after the old stack is discarded.
-void Task_Replace(const char *name, void (*entry)(void *param), void *param,
+void Task_Replace(const char *name, task_entry_t entry, void *param,
                   enum task_privilege privilege);
 
 // Fault-only deletion. Marks the task as a zombie and queues it for the reaper,
 // because a faulting task cannot safely release its own stack and resources.
 // Returns the task TID, or 0 if the task cannot be deleted.
 tid_t Task_Fault_Delete(task_t *task);
+
+// Kernel tasks call Task_Wait from Thread mode with interrupts enabled.
+// The Wait SVC also calls this function. In Handler mode the switch is
+// deferred until exception return, so the handler must return promptly.
+// A zombie remains a wait target until the reaper calls Task_Free.
+// Task_Replace preserves the TID and the list of tasks waiting for it.
+// See Wait in user/syscall.h for return codes.
+eos_err_code_t Task_Wait(tid_t tid);
 
 // Ordinary task release. Marks the slot T_UNUSED, decrements task_count and
 // frees non-current slots immediately. The current task's slot is freed by the

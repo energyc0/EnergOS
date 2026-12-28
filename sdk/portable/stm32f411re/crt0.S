@@ -6,4 +6,4 @@
 .type _start, %function
 .thumb_func
 _start:
-    bl main
+    b main

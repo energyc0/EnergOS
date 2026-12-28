@@ -12,7 +12,7 @@ size_t strlen(const char *str) {
 
 size_t strnlen(const char *str, size_t maxlen) {
   const char *end = str;
-  while (*end != '\0' && maxlen > 0) {
+  while (maxlen > 0 && *end != '\0') {
     ++end;
     --maxlen;
   }

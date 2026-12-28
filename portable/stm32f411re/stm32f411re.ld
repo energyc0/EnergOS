@@ -2,8 +2,6 @@
 
 /* Entry Point */
 ENTRY(Reset_Handler)
-/* Pull the driver from PORT_LIB even before the ENX loader is linked. */
-EXTERN(Flash_Reprogram_From_Ram)
 
 /* Specify the memory areas */
 MEMORY

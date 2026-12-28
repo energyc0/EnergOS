@@ -27,11 +27,12 @@ enum fd_type {
 
 typedef uint32_t fd_entry_flags;
 
-#define FDFL_USED (1 << 0)
-#define FDFL_READABLE (1 << 1)
-#define FDFL_WRITABLE (1 << 2)
+#define FDFL_USED ((fd_entry_flags)(1 << 0))
+#define FDFL_READABLE ((fd_entry_flags)(1 << 1))
+#define FDFL_WRITABLE ((fd_entry_flags)(1 << 2))
 #define FDFL_GLOBAL \
-  (1 << 3)  // File descriptor can be used by any task, not just the owner.;
+  ((fd_entry_flags)(1 << 3))  // File descriptor can be used by any task, not
+                              // just the owner.;
 
 struct fd_ops {
   size_t (*read)(void* context, void* buf, size_t len);
@@ -79,5 +80,7 @@ off_t Seek_Fd(int fd, off_t offset, enum seek_mode whence);
 // UART channels are shared and stay active. A file close error is returned
 // to the caller, but the descriptor is consumed even on a flush failure.
 eos_err_code_t Close_Fd(int fd);
+
+int Open_Fd(const char* filename, fs_open_flags flags);
 
 #endif

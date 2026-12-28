@@ -24,8 +24,8 @@ void pDisable_IRQ(void) {}
 void pEnable_IRQ(void) {}
 
 // Only rejected replacements are exercised by the mock scheduler.
-void pTask_Stack_Replace(uint32_t *stack_top, void (*entry)(void *param),
-                         void *param, enum task_privilege privilege) {
+void pTask_Stack_Replace(uintptr_t stack_top, task_entry_t entry, void *param,
+                         enum task_privilege privilege) {
   (void)stack_top;
   (void)entry;
   (void)param;

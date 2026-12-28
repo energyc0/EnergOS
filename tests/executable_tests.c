@@ -225,11 +225,11 @@ static void Caller(void *param) {
   close_error = 0;
   TEST_CHECK(!releases && !runs && Get_Tid() == original);
   TEST_CHECK(Execute("demo", LOAD_SLOT0, 0, &child) == EOS_ERR_OK);
-  TEST_CHECK(child && child != original && Wait(child) == child);
+  TEST_CHECK(child && child != original && Wait(child) == EOS_ERR_OK);
   TEST_CHECK(runs == 1 && erases == 4);
   Set_Flags(ENX_FL_KERNEL);
   TEST_CHECK(Execute("demo", LOAD_SLOT0, 0, &child) == EOS_ERR_OK);
-  TEST_CHECK(Wait(child) == child && privileged_runs == 1);
+  TEST_CHECK(Wait(child) == EOS_ERR_OK && privileged_runs == 1);
   Set_Flags(0);
   Execute("demo", LOAD_SLOT0, EXECUTE_FLAG_REPLACE, 0);
   TEST_CHECK(0);

@@ -3,6 +3,7 @@ add_library(APPS
     file_opener.c
     printer.c
     shell.c
+    executer.c
 )
 
 target_link_libraries(APPS

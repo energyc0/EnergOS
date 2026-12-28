@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "apps/executer.h"
 #include "apps/printer.h"
 #include "kernel/sync.h"
 #include "fs.h"
@@ -13,6 +14,7 @@
 #include "apps/bad_task.h"
 #include "apps/shell.h"
 #include "user/syscall.h"
+#include "user/typedefs.h"
 
 /*
 static const char task_message_1[] __attribute__((section(".user_rodata"))) =
@@ -91,15 +93,14 @@ void Task_Rec(void *param) {
 
 void Task_Exec2(void *param) {
   pUART_Send_String(UART_CHANNEL_USER, param);
-  Execute("Printer", Printer, 0, T_USER, EXECUTE_FLAG_REPLACE);
+  Execute("Printer", Printer, 0, T_USER);
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"Failed\n\r");
 }
 
 void Task_Exec1(void *param) {
   (void)param;
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"Task_Exec1\n\r");
-  Execute("Task_Exec2", Task_Exec2, "Task_Exec2\n\r", T_KERNEL,
-          EXECUTE_FLAG_REPLACE);
+  Execute("Task_Exec2", Task_Exec2, "Task_Exec2\n\r", T_KERNEL);
   pUART_Send_String(UART_CHANNEL_USER, (uint8_t *)"Failed\n\r");
 }
 
@@ -108,13 +109,14 @@ void main() {
   // Task_Create("p2", Printer, (void *)&arg2, T_USER);
   //   Task_Create("bad_task", Bad_Task, 0, T_USER);
   // Task_Create("Shell", Shell_Start, 0, T_USER);
-  kassert(FS_Init() == 0);
+  kassert(FS_Init() == EOS_ERR_OK);
   File_RX_TX_Init();
   //  Task_Create("File_Opener", File_Opener, 0, T_USER);
   kassert(Task_Create("DMA_Task", DMA_Task, 0, T_KERNEL));
   // kassert(Task_Create("Bad_Stack_Task", Bad_Stack_Task, 0, T_USER));
   // kassert(Task_Create("Task_Rec", Task_Rec, (void *)(0), T_KERNEL));
   kassert(Task_Create("Task_Exec", Task_Exec1, 0, T_KERNEL));
+  kassert(Task_Create("Executer", Executer_Task, 0, T_USER));
   Init_Fd_Table();
   Uart_Queue_Init();
   Reaper_Task_Init();

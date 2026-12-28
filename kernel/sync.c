@@ -7,6 +7,7 @@
 #include "portable/scheduler.h"
 #include "task.h"
 #include "user/typedefs.h"
+#include "util/util.h"
 
 typedef struct mutex_impl {
   // Owner TID. 0 means the mutex is free. TIDs are assigned monotonically and
@@ -59,9 +60,8 @@ _Static_assert(_Alignof(event_t) >= _Alignof(event_impl_t),
 static void Event_Enqueue(event_impl_t* event, task_t* task,
                           event_wait_bits_t wait_mask,
                           event_flag_bits_t wait_flags) {
-  task->wait_node.value = task;
+  task->wait_node.value = event;
   task->wait_node.next = 0;
-  task->wait_event = (event_t*)event;
   task->wait_mask = wait_mask;
   task->wait_flags = wait_flags;
 
@@ -77,9 +77,9 @@ static void Event_Enqueue(event_impl_t* event, task_t* task,
 // Detaches a task from its event wait queue. Used when a blocked task is
 // deleted, so the reaper cannot free a slot still referenced by an event.
 void Event_Remove_Task(task_t* task) {
-  if (task == 0 || task->wait_event == 0) return;
+  if (task == 0 || task->wait_node.value == 0) return;
 
-  event_impl_t* event = GET_EVENT_IMPL(task->wait_event);
+  event_impl_t* event = task->wait_node.value;
   list_t* previous = 0;
   list_t* node = event->wait_head;
   while (node != 0 && node != &task->wait_node) {
@@ -98,7 +98,6 @@ void Event_Remove_Task(task_t* task) {
 
   task->wait_node.value = 0;
   task->wait_node.next = 0;
-  task->wait_event = 0;
   task->wait_mask = 0;
   task->wait_flags = EVENT_FLAG_NONE;
 }
@@ -115,7 +114,7 @@ static task_t* Event_Signal(event_impl_t* event, event_wait_bits_t wait_bits,
   list_t* node = event->wait_head;
   task_t* ret = 0;
   while (node) {
-    task_t* task = node->value;
+    task_t* task = CONTAINER_OF(node, task_t, wait_node);
     list_t* next = node->next;
     event_wait_bits_t bits = task->wait_mask & event->mask;
     if (bits == task->wait_mask ||
@@ -131,7 +130,6 @@ static task_t* Event_Signal(event_impl_t* event, event_wait_bits_t wait_bits,
 
       task->wait_node.value = 0;
       task->wait_node.next = 0;
-      task->wait_event = 0;
       task->wait_mask = 0;
       task->wait_flags = EVENT_FLAG_NONE;
       task->state = T_READY;

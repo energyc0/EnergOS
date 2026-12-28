@@ -1,6 +1,7 @@
 #include "flash.h"
 #include "memory_map.h"
 #include "stm32f4xx_hal.h"
+#include "typedefs.h"
 #include "user/typedefs.h"
 
 _Static_assert(
@@ -9,28 +10,48 @@ _Static_assert(
     "portable/flash.h");
 
 typedef struct {
-  uint32_t base;
+  mpu_regions_t regions;
   uint32_t sector;
-  uint32_t size;
 } slot_flash_info_t;
 
 static const slot_flash_info_t slot_flash_info[]
     __attribute__((section(".ramfunc_kernel.rodata"))) = {
-        [LOAD_SLOT0] = {ENERGOS_USER0_FLASH_BASE, FLASH_SECTOR_1,
-                        ENERGOS_USER0_FLASH_SIZE},
-        /* USER1 */
-        [LOAD_SLOT1] = {ENERGOS_USER1_FLASH_BASE, FLASH_SECTOR_2,
-                        ENERGOS_USER1_FLASH_SIZE},
-        /* USER2 */
-        [LOAD_SLOT2] = {ENERGOS_USER2_FLASH_BASE, FLASH_SECTOR_3,
-                        ENERGOS_USER2_FLASH_SIZE},
-        /* USER4 */
-        [LOAD_SLOT3] = {ENERGOS_USER4_FLASH_BASE, FLASH_SECTOR_6,
-                        ENERGOS_USER4_FLASH_SIZE},
-        /* USER5 */
-        [LOAD_SLOT4] = {ENERGOS_USER5_FLASH_BASE, FLASH_SECTOR_7,
-                        ENERGOS_USER5_FLASH_SIZE},
+        [LOAD_SLOT0] = {
+            .regions = {
+                .text = {ENERGOS_USER0_FLASH_BASE, ENERGOS_USER0_FLASH_SIZE},
+                .data = {ENERGOS_USER0_RAM_BASE, ENERGOS_USER0_RAM_SIZE},
+            },
+            .sector = FLASH_SECTOR_1,
+        },
+        [LOAD_SLOT1] = {
+            .regions = {
+                .text = {ENERGOS_USER1_FLASH_BASE, ENERGOS_USER1_FLASH_SIZE},
+                .data = {ENERGOS_USER1_RAM_BASE, ENERGOS_USER1_RAM_SIZE},
+            },
+            .sector = FLASH_SECTOR_2,
+        },
+        [LOAD_SLOT2] = {
+            .regions = {
+                .text = {ENERGOS_USER2_FLASH_BASE, ENERGOS_USER2_FLASH_SIZE},
+                .data = {ENERGOS_USER2_RAM_BASE, ENERGOS_USER2_RAM_SIZE},
+            },
+            .sector = FLASH_SECTOR_3,
+        },
 };
+
+_Static_assert(sizeof(slot_flash_info) / sizeof(slot_flash_info[0]) ==
+                   ENERGOS_USER_SLOTS_COUNT,
+               "Slot table must match the memory map");
+
+#ifdef USE_MPU
+eos_err_code_t pFlash_Get_Regions(user_slot_t slot, mpu_regions_t *regions) {
+  if (!regions || (unsigned)slot >= ENERGOS_USER_SLOTS_COUNT)
+    return EOS_ERR_INVALID_ARGUMENT;
+
+  *regions = slot_flash_info[slot].regions;
+  return EOS_ERR_OK;
+}
+#endif
 
 RAMFUNC_KERNEL static inline void Flash_Wait_Busy(void) {
   while (FLASH->SR & FLASH_SR_BSY) {
@@ -96,12 +117,11 @@ RAMFUNC_KERNEL eos_err_code_t Flash_Program_From_Ram(user_slot_t slot,
    * Copy metadata before touching FLASH.
    * Do not read slot_flash_info while FLASH is busy.
    */
-  uint32_t base = slot_flash_info[slot].base;
-  uint32_t slot_size = slot_flash_info[slot].size;
+  const region_t text = slot_flash_info[slot].regions.text;
 
-  if (offset > slot_size || size > slot_size - offset) return EOS_ERR_NO_MEM;
+  if (offset > text.size || size > text.size - offset) return EOS_ERR_NO_MEM;
 
-  uint32_t addr = base + (uint32_t)offset;
+  uintptr_t addr = text.base + offset;
   const uint32_t *src = (const uint32_t *)data;
   size_t words = size / 4U;
 

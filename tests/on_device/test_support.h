@@ -18,5 +18,6 @@ int device_fs_tests(void);
 void Device_User(void *param);
 extern volatile uint32_t device_failure_line;
 extern volatile uint32_t device_complete;
+extern volatile uint32_t device_payload_crc;
 
 #endif

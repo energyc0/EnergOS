@@ -14,7 +14,7 @@ endif()
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     message(STATUS "Adding debug flags.")
     add_compile_definitions(DEBUG)
-    add_compile_options(-Og -g3)
+    add_compile_options(-g3)
 endif()
 
 if(NOT CMAKE_TOOLCHAIN_FILE)
@@ -48,7 +48,7 @@ add_compile_options(
     -Werror
     -Wunused-result
     -Wno-main
-    -O0
+    -Os
     -ffunction-sections
     -fdata-sections
     -fno-pic

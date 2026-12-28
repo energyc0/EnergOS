@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "kassert.h"
+#include "kernel/executable.h"
 #include "kernel/fd.h"
 #include "kernel/reaper.h"
 #include "kernel/typedefs.h"
@@ -12,9 +13,11 @@
 #include "portable/scheduler.h"
 #include "portable/time.h"
 #include "portable/uart.h"
+#include "user/task_privilege.h"
 #include "util/string.h"
 #include "sync.h"
 #include "util/slab.h"
+#include "util/util.h"
 #include "uart_queue.h"
 
 #ifndef USE_MPU
@@ -123,62 +126,75 @@ static eos_err_code_t Init_Task_Slab(void) {
   return EOS_ERR_OK;
 }
 
-static void Set_Task_Stack(task_t *task) {
-  size_t task_idx = (size_t)(task - tasks);
-  uint32_t *stack_slot = (task->privilege == T_KERNEL)
-                             ? kernel_tasks_stack[task_idx]
-                             : user_tasks_stack[task_idx];
-  task->stack_top = stack_slot + TASK_STACK_SLOT_SIZE;
-
 #ifdef USE_MPU
-  task->guard_base = stack_slot;
-#endif
+static int Prepare_Task_Memory(task_t *task, const region_t *text,
+                               const region_t *data, const region_t *stack,
+                               enum task_privilege privilege) {
+  mpu_config_t code, ram, guard;
+  if (text && data) {
+    int user = privilege == T_USER;
+    if (pMpu_Set_Region(&code, text,
+                        user ? MPU_ACC_FULL_RO_X : MPU_ACC_PRIV_RO_X) ||
+        pMpu_Set_Region(&ram, data, user ? MPU_ACC_FULL_RW : MPU_ACC_PRIV_RW))
+      return 0;
+  } else {
+    const task_t *parent = Get_Current_Task();
+    if (text || data || !parent || parent->privilege != privilege) return 0;
+    code = parent->text;
+    ram = parent->data;
+    text = &parent->regions.text;
+    data = &parent->regions.data;
+  }
+
+  if (stack->base < GUARD_REGION_SIZE || !stack->size ||
+      stack->size > UINTPTR_MAX - stack->base)
+    return 0;
+  region_t protected = {stack->base - GUARD_REGION_SIZE, GUARD_REGION_SIZE};
+  if (pMpu_Set_Region(&guard, &protected, MPU_ACC_NONE)) return 0;
+  task->text = code;
+  task->data = ram;
+  task->stack_guard = guard;
+  task->regions =
+      (mpu_regions_t){.text = *text, .data = *data, .stack = *stack};
+  return 1;
 }
-
-static void Init_Task_Stack(task_t *task, void *param) {
-  Set_Task_Stack(task);
-
-#ifndef USE_MPU
-  task->sp = pTask_Stack_Init(task->stack_top, task->entry, param,
-                              task->privilege, STACK_CANARY);
-#else
-  task->sp =
-      pTask_Stack_Init(task->stack_top, task->entry, param, task->privilege);
 #endif
+
+static region_t Monolith_Stack(const task_t *task,
+                               enum task_privilege privilege) {
+  size_t idx = (size_t)(task - tasks);
+  uintptr_t end = (uintptr_t)(privilege == T_KERNEL ? kernel_tasks_stack[idx]
+                                                    : user_tasks_stack[idx]) +
+                  sizeof(kernel_tasks_stack[0]);
+  size_t bytes = TASK_STACK_SIZE * sizeof(uint32_t);
+  return (region_t){end - bytes, bytes};
 }
 
 static void Init_Task_Context(task_t *task, const char *name,
-                              void (*entry)(void *),
+                              task_entry_t entry,
                               enum task_privilege privilege) {
   strlcpy(task->name, name, sizeof(task->name));
   task->entry = entry;
   task->privilege = privilege;
   task->wait_node.value = 0;
   task->wait_node.next = 0;
-  task->wait_event = 0;
   task->wait_mask = 0;
   task->wait_flags = EVENT_FLAG_NONE;
   task->wakeup_time = 0;
 }
 
-#ifndef USE_MPU
 static void Init_Task(task_t *task, tid_t tid, const char *name,
-                      void (*entry)(void *param), void *param,
+                      task_entry_t entry, void *param,
                       enum task_privilege privilege) {
-#else
-static void Init_Task(task_t *task, tid_t tid, const char *name,
-                      void (*entry)(void *param), void *param,
-                      enum task_privilege privilege, uint32_t *text_region_base,
-                      size_t text_region_size_field, uint32_t *data_region_base,
-                      size_t data_region_size_field) {
-#endif
   Init_Task_Context(task, name, entry, privilege);
-  Init_Task_Stack(task, param);
-#ifdef USE_MPU
-  task->text_region_base = text_region_base;
-  task->text_region_size_field = text_region_size_field;
-  task->data_region_base = data_region_base;
-  task->data_region_size_field = data_region_size_field;
+#ifndef USE_MPU
+  region_t stack = Monolith_Stack(task, privilege);
+  task->stack_top = stack.base + stack.size;
+  task->sp =
+      pTask_Stack_Init(task->stack_top, entry, param, privilege, STACK_CANARY);
+#else
+  task->sp = pTask_Stack_Init(Task_Stack_Top(task), entry, param, privilege,
+                              &task->data);
 #endif
   task->tid = tid;
   task->state = T_READY;
@@ -210,39 +226,41 @@ static tid_t Finish_Task_Create(task_t *task) {
 }
 
 #ifdef USE_MPU
-tid_t Task_Create_With_Region(const char *name, void (*entry)(void *param),
-                              void *param, enum task_privilege privilege,
-                              uint32_t *text_region_base,
-                              size_t text_region_size_field,
-                              uint32_t *data_region_base,
-                              size_t data_region_size_field) {
-  if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
+tid_t Task_Create_With_Region(const char *name, task_entry_t entry, void *param,
+                              enum task_privilege privilege,
+                              const region_t *text, const region_t *data,
+                              const region_t *stack) {
+  if (!name || !entry || (privilege != T_USER && privilege != T_KERNEL))
     return 0;
 
-  // Each region is either absent (both fields zero) or fully described.
-  if ((text_region_base == 0) != (text_region_size_field == 0)) return 0;
-  if ((data_region_base == 0) != (data_region_size_field == 0)) return 0;
-
-  // A dedicated region for data and a dedicated region for text.
-  // They must be null or set together.
-  if ((data_region_base == 0) != (text_region_base == 0)) return 0;
-
   task_t *task = Alloc_Task();
-  if (task == 0) return 0;
-
-  Init_Task(task, task_start_id++, name, entry, param, privilege,
-            text_region_base, text_region_size_field, data_region_base,
-            data_region_size_field);
+  if (!task) return 0;
+  region_t local;
+  if (!stack) {
+    local = Monolith_Stack(task, privilege);
+    stack = &local;
+  }
+  if (!Prepare_Task_Memory(task, text, data, stack, privilege)) {
+    Slab_Free(&tasks_slab, task);
+    Kernel_Mutex_Unlock(&tasks_mutex);
+    return 0;
+  }
+  Init_Task(task, task_start_id++, name, entry, param, privilege);
   return Finish_Task_Create(task);
 }
 
 #endif
 
-tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
+tid_t Task_Create(const char *name, task_entry_t entry, void *param,
                   enum task_privilege privilege) {
 #ifdef USE_MPU
-  // Create a monolithic task.
-  return Task_Create_With_Region(name, entry, param, privilege, 0, 0, 0, 0);
+  const task_t *parent = Get_Current_Task();
+  if (parent && parent->privilege == privilege)
+    return Task_Create_With_Region(name, entry, param, privilege, NULL, NULL,
+                                   NULL);
+  mpu_regions_t regions = pMpu_Builtin_Regions(privilege);
+  return Task_Create_With_Region(name, entry, param, privilege, &regions.text,
+                                 &regions.data, NULL);
 #else
   if (name == 0 || entry == 0 || (privilege != T_USER && privilege != T_KERNEL))
     return 0;
@@ -255,7 +273,7 @@ tid_t Task_Create(const char *name, void (*entry)(void *param), void *param,
 #endif
 }
 
-void Task_Replace(const char *name, void (*entry)(void *param), void *param,
+void Task_Replace(const char *name, task_entry_t entry, void *param,
                   enum task_privilege privilege) {
   if (!name || !entry) return;
   if (privilege != T_USER && privilege != T_KERNEL) return;
@@ -264,26 +282,36 @@ void Task_Replace(const char *name, void (*entry)(void *param), void *param,
   if (!task || task->state != T_RUNNING) return;
   if (task->privilege == T_USER && privilege == T_KERNEL) return;
 
-  critical_state_t state = Enter_Critical();
-  enum task_privilege previous_privilege = task->privilege;
-
-  Init_Task_Context(task, name, entry, privilege);
-
-  if (previous_privilege != privilege) {
-    Set_Task_Stack(task);
-
 #ifdef USE_MPU
-    task->text_region_base = NULL;
-    task->text_region_size_field = 0;
-    task->data_region_base = NULL;
-    task->data_region_size_field = 0;
+  mpu_regions_t regions;
+  if (pMpu_Is_Slot_Address((uintptr_t)entry)) {
+    enx_slot_metadata_t metadata;
+    if (!Is_Entry_Address((uintptr_t)entry, &metadata)) return;
+    enum task_privilege required =
+        (metadata.flags & ENX_SLOT_FL_KERNEL) ? T_KERNEL : T_USER;
+    if (privilege != required) return;
+    regions = metadata.regions;
+  } else {
+    regions = pMpu_Builtin_Regions(privilege);
+    regions.stack = Monolith_Stack(task, privilege);
+  }
 #endif
 
-    pSet_Current_Task_Context();
+  critical_state_t state = Enter_Critical();
+#ifdef USE_MPU
+  if (!Prepare_Task_Memory(task, &regions.text, &regions.data, &regions.stack,
+                           privilege)) {
+    Exit_Critical(state);
+    return;
   }
-
+#else
+  region_t stack = Monolith_Stack(task, privilege);
+  task->stack_top = stack.base + stack.size;
+#endif
+  Init_Task_Context(task, name, entry, privilege);
+  pSet_Current_Task_Context();
   Exit_Critical(state);
-  pTask_Stack_Replace(task->stack_top, task->entry, param, privilege);
+  pTask_Stack_Replace(Task_Stack_Top(task), task->entry, param, privilege);
 }
 
 void Kernel_Task_Sleep(uint32_t ticks) {
@@ -298,6 +326,61 @@ void Kernel_Task_Sleep(uint32_t ticks) {
   pPend_Task_Switch();
 }
 
+eos_err_code_t Task_Wait(tid_t tid) {
+  task_t *caller = Get_Current_Task();
+  if (!caller || caller->state != T_RUNNING || !tid || tid == caller->tid)
+    return EOS_ERR_INVALID_ARGUMENT;
+
+  critical_state_t state = Enter_Critical();
+  task_t *target = Get_Task(tid);
+  if (!target || target->state == T_UNUSED) {
+    Exit_Critical(state);
+    return target ? EOS_ERR_OK : EOS_ERR_NO_ENTRY;
+  }
+
+  task_t *link = target;
+  while (link && link->state == T_BLOCKED && !link->wait_node.value) {
+    link = link->wait_target;
+    if (link == caller) {
+      Exit_Critical(state);
+      return EOS_ERR_BUSY;
+    }
+  }
+
+  caller->wait_target = target;
+  caller->wait_node.value = NULL;
+  caller->wait_node.next = target->waiters_list_root;
+  target->waiters_list_root = &caller->wait_node;
+  caller->state = T_BLOCKED;
+  Exit_Critical(state);
+
+  pPend_Task_Switch();
+  return EOS_ERR_OK;
+}
+
+static void Task_Detach_Waiter(task_t *task) {
+  if (task->state != T_BLOCKED || task->wait_node.value) return;
+
+  task_t *target = task->wait_target;
+  if (!target) return;
+
+  list_t *previous = NULL;
+  list_t *node = target->waiters_list_root;
+  while (node && node != &task->wait_node) {
+    previous = node;
+    node = node->next;
+  }
+
+  if (node) {
+    if (previous)
+      previous->next = node->next;
+    else
+      target->waiters_list_root = node->next;
+  }
+  task->wait_node.next = NULL;
+  task->wait_target = NULL;
+}
+
 tid_t Task_Fault_Delete(task_t *task) {
   if (!task) return 0;
 
@@ -310,10 +393,23 @@ tid_t Task_Fault_Delete(task_t *task) {
   tid_t tid = task->tid;
   // The fault handler cannot release the task immediately: it is still running
   // on the stack it would free. Only mark it and let the reaper finish.
+  Task_Detach_Waiter(task);
   task->state = T_ZOMBIE;
   Reaper_Task_Enqueue(task);
   Exit_Critical(state);
   return tid;
+}
+
+static void Task_Wake_Waiters(task_t *task) {
+  list_t *node = task->waiters_list_root;
+  task->waiters_list_root = NULL;
+  while (node) {
+    task_t *waiter = CONTAINER_OF(node, task_t, wait_node);
+    node = node->next;
+    waiter->wait_node.next = NULL;
+    waiter->wait_target = NULL;
+    if (waiter->state == T_BLOCKED) waiter->state = T_READY;
+  }
 }
 
 void Task_Free(task_t *task) {
@@ -325,7 +421,9 @@ void Task_Free(task_t *task) {
     return;
   }
 
+  Task_Detach_Waiter(task);
   task->state = T_UNUSED;
+  Task_Wake_Waiters(task);
   task_count--;
   if (task != current_task) Slab_Free(&tasks_slab, task);
   Exit_Critical(state);

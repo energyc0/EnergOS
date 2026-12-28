@@ -2,55 +2,54 @@
 
 #include "user/syscall_defs.h"
 #include "user/syscall_internal.h"
+#include "user/typedefs.h"
 
 void Yield(void) { pSystem_Call(SYSCALL_YIELD); }
 
 void Exit(void) { pSystem_Call(SYSCALL_EXIT); }
 
-tid_t Create(const char* name, void (*entry)(void* param), void* param) {
-  return pSystem_Call_Arg3(SYSCALL_CREATE, (uint32_t)name, (uint32_t)entry,
-                           (uint32_t)param);
+tid_t Create(const char* name, task_entry_t entry, void* param) {
+  return pSystem_Call_Arg3(SYSCALL_CREATE, (uintptr_t)name, (uintptr_t)entry,
+                           (uintptr_t)param);
 }
 
-void Execute(const char* name, void (*entry)(void* param), void* param,
-             enum task_privilege privilege,
-             enum execute_flag_bits_t flag_bits) {
+void Execute(const char* name, task_entry_t entry, void* param,
+             enum task_privilege privilege) {
   if (privilege != T_USER && privilege != T_KERNEL) return;
-  if ((uint32_t)flag_bits & ~EXECUTE_FLAG_MASK) return;
 
-  uint32_t options =
-      ((uint32_t)flag_bits << EXECUTE_FLAGS_SHIFT) | (uint32_t)privilege;
-
-  pSystem_Call_Arg4(SYSCALL_EXECUTE, (uint32_t)name, (uint32_t)entry,
-                    (uint32_t)param, options);
+  pSystem_Call_Arg4(SYSCALL_EXECUTE, (uintptr_t)name, (uintptr_t)entry,
+                    (uintptr_t)param, (uint32_t)privilege);
 }
 
-int32_t Execute_File(const char* filename, user_slot_t slot,
-                     enum execute_flag_bits_t flag_bits) {
-  return (int32_t)pSystem_Call_Arg3(SYSCALL_EXECUTE_FILE, (uint32_t)filename,
-                                    (uint32_t)slot, (uint32_t)flag_bits);
+eos_err_code_t Load_Task(const char* filename, user_slot_t slot,
+                         task_entry_t* entry) {
+  if (!entry || !filename) return EOS_ERR_INVALID_ARGUMENT;
+
+  enx_result_t result = {.error = EOS_ERR_ERROR};
+
+  eos_err_code_t err = pSystem_Call_Arg3(SYSCALL_LOAD_TASK, (uintptr_t)filename,
+                                         (uint32_t)slot, (uintptr_t)&result);
+
+  if (err == EOS_ERR_OK) err = result.error;
+  if (err == EOS_ERR_OK) *entry = result.entry;
+  return err;
 }
 
 void Print_Task_List(void) { pSystem_Call(SYSCALL_PRINT_TASKS); }
 
 void Sleep(uint32_t ticks) { pSystem_Call_Arg1(SYSCALL_SLEEP, ticks); }
 
-tid_t Wait(tid_t tid) {
-  for (;;) {
-    uint32_t result = pSystem_Call_Arg1(SYSCALL_WAIT, tid);
-    if (result == WAIT_RESULT_COMPLETE) return tid;
-    if (result == WAIT_RESULT_INVALID) return 0;
-    // If WAIT_RESULT_PENDING then try again
-  }
+eos_err_code_t Wait(tid_t tid) {
+  return (eos_err_code_t)pSystem_Call_Arg1(SYSCALL_WAIT, tid);
 }
 
 size_t Read(int fd, void* buf, size_t len) {
-  return (size_t)pSystem_Call_Arg3(SYSCALL_READ, (uint32_t)fd, (uint32_t)buf,
+  return (size_t)pSystem_Call_Arg3(SYSCALL_READ, (uint32_t)fd, (uintptr_t)buf,
                                    (uint32_t)len);
 }
 
 size_t Write(int fd, const void* buf, size_t len) {
-  return (size_t)pSystem_Call_Arg3(SYSCALL_WRITE, (uint32_t)fd, (uint32_t)buf,
+  return (size_t)pSystem_Call_Arg3(SYSCALL_WRITE, (uint32_t)fd, (uintptr_t)buf,
                                    (uint32_t)len);
 }
 
@@ -62,7 +61,7 @@ off_t Seek(int fd, off_t offset, enum seek_mode whence) {
 }
 
 int32_t Open(const char* path, fs_open_flags flags) {
-  return (int32_t)pSystem_Call_Arg2(SYSCALL_OPEN, (uint32_t)path,
+  return (int32_t)pSystem_Call_Arg2(SYSCALL_OPEN, (uintptr_t)path,
                                     (uint32_t)flags);
 }
 

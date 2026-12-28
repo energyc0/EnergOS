@@ -83,6 +83,7 @@ function(energos_add_loadable_program target privilege slot)
 
     set(SLOT_LIB "${slot}_SLOT_LIB")
     add_library(${SLOT_LIB} ${LOADABLE_PROGRAM_SOURCES})
+    target_compile_options(${SLOT_LIB} PUBLIC -Os)
     target_include_directories(${SLOT_LIB}
     PUBLIC
         ${LOADABLE_INCLUDE_DIRS}
@@ -111,6 +112,10 @@ function(energos_add_loadable_program target privilege slot)
 
     target_link_libraries(${target} ${SLOT_LIB})
 
+    set(ENX_PACKER "${ENERGOS_ROOT}/scripts/pack_enx.py")
+    string(REGEX REPLACE "[.]elf$" "" ENX_NAME "${target}")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${ENX_PACKER}")
+
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${PYTHON3_EXECUTABLE}
                 ${ENERGOS_ROOT}/scripts/check_loadable.py
@@ -120,6 +125,13 @@ function(energos_add_loadable_program target privilege slot)
         COMMAND ${OBJCOPY} -O binary
                 $<TARGET_FILE:${target}>
                 $<TARGET_FILE_DIR:${target}>/${target}.bin
-        COMMENT "Producing ${target}.bin for fixed slot ${SLOT_NAME}"
+        COMMAND ${PYTHON3_EXECUTABLE} "${ENX_PACKER}"
+                --readelf ${READELF_EXECUTABLE}
+                --elf $<TARGET_FILE:${target}>
+                --binary $<TARGET_FILE_DIR:${target}>/${target}.bin
+                --output $<TARGET_FILE_DIR:${target}>/${ENX_NAME}.enx
+                --privilege ${privilege}
+        COMMENT "Producing BIN and ENX images for fixed slot ${slot}"
+        VERBATIM
     )
 endfunction()

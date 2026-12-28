@@ -23,4 +23,6 @@
 // 256 bytes
 #define MPU_RASR_SIZE 7
 
+#define PORTABLE_MPU_CONFIG_HEADER "portable/stm32f411re/mpu.h"
+
 #endif

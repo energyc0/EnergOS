@@ -135,23 +135,7 @@ void Init_MPU(void) {
 
   HAL_MPU_Disable();
 
-  // Static regions: boot area, kernel text/RAM, the peripheral space and the
-  // shared public user API. Task text/data/guard regions are installed on
-  // every context switch.
-  Mpu_Set_Region(MPU_REGION_BOOT, (uint32_t)&__boot_text_start, MPU_BOOT_RASR);
-  Mpu_Set_Region(MPU_REGION_KERNEL_TEXT, (uint32_t)&__kernel_text_start,
-                 MPU_KERNEL_TEXT_RASR);
-  Mpu_Set_Region(MPU_REGION_KERNEL_RAM, (uint32_t)&__kernel_ram_start,
-                 MPU_KERNEL_RAM_RASR);
-  Mpu_Set_Region(MPU_REGION_PERIPH, (uint32_t)&__periph_start, MPU_PERIPH_RASR);
-  Mpu_Set_Region(MPU_REGION_SHARED, (uint32_t)&__shared_text_start,
-                 MPU_SHARED_TEXT_RASR);
-
-  // Leave task regions disabled until pSet_Current_Task_Context() configures
-  // the first task. They are only enabled for user tasks or loadable programs.
-  Mpu_Set_Region(MPU_REGION_TASK_TEXT, 0u, 0u);
-  Mpu_Set_Region(MPU_REGION_TASK_DATA, 0u, 0u);
-  Mpu_Set_Region(MPU_REGION_GUARD, 0u, 0u);
+  pMpu_Startup_Regions();
 
   SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk;
   __DSB();

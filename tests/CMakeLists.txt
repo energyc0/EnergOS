@@ -85,6 +85,16 @@ endfunction()
 
 enable_testing()
 
+add_qemu_test(sdk_entry_tests
+    NO_USER
+    NO_PORT_LIB
+    sdk_entry_tests.c
+    "${PROJECT_SOURCE_DIR}/sdk/portable/${PLATFORM}/crt0.S"
+)
+target_compile_definitions(sdk_entry_tests PRIVATE
+    $<$<COMPILE_LANGUAGE:ASM>:main=Example_Main>
+)
+
 add_qemu_test(task_tests
     task_tests.c
     hardware/qemu_port.c
@@ -142,6 +152,16 @@ add_qemu_test(ring_buffer_tests
 add_qemu_test(util_tests
     util_tests.c
     "${PROJECT_SOURCE_DIR}/util/util.c"
+)
+
+add_qemu_test(enx_loader_tests
+    NO_USER
+    NO_PORT_LIB
+    enx_loader_tests.c
+    "${PROJECT_SOURCE_DIR}/kernel/executable.c"
+)
+target_compile_definitions(enx_loader_tests PRIVATE
+    $<TARGET_PROPERTY:PORT_LIB,INTERFACE_COMPILE_DEFINITIONS>
 )
 
 add_qemu_test(fd_tests

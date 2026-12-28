@@ -23,7 +23,7 @@ A source file in this directory only runs if a target includes it.
 | Do tasks inherit regions and preserve state across replacement? | `task_tests`, `sync_tests` |
 | Are syscall arguments, access checks and registers correct? | `user_syscall_tests`, `syscall_handler_tests`, `stm32_svc_register_tests` |
 | Does the port prepare the expected stack and MPU state? | `port_tests` |
-| Do the loader and SDK handle images and return correctly? | `enx_loader_tests`, `sdk_entry_tests` |
+| Do the loader and SDK handle images and return correctly? | `enx_loader_tests`, `sdk_entry_tests`, `sdk_empty_entry_tests` |
 | Are file handles, storage and buffers managed correctly? | `fd_tests`, `fs_tests`, `slab_tests`, `ring_buffer_tests`, `util_tests` |
 
 To isolate the loader, build and run only its target.

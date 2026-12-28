@@ -85,15 +85,32 @@ endfunction()
 
 enable_testing()
 
-add_qemu_test(sdk_entry_tests
-    NO_USER
-    NO_PORT_LIB
-    sdk_entry_tests.c
-    "${PROJECT_SOURCE_DIR}/sdk/portable/${PLATFORM}/crt0.S"
+# Model the slot separately from the QEMU harness's own DATA and BSS.
+foreach(target IN ITEMS sdk_entry_tests sdk_empty_entry_tests)
+    add_qemu_test(${target}
+        NO_USER
+        NO_PORT_LIB
+        sdk_entry_tests.c
+        "${PROJECT_SOURCE_DIR}/sdk/portable/${PLATFORM}/crt0.S"
+    )
+    target_compile_definitions(${target} PRIVATE
+        $<$<COMPILE_LANGUAGE:ASM>:main=Example_Main>
+    )
+    target_link_options(${target} PRIVATE
+        "-Wl,--defsym=__data_load_start__=sdk_rom"
+        "-Wl,--defsym=__data_start__=sdk_ram+4"
+        "-Wl,--defsym=__bss_start__=sdk_ram+20"
+    )
+endforeach()
+target_link_options(sdk_entry_tests PRIVATE
+    "-Wl,--defsym=__data_end__=sdk_ram+16"
+    "-Wl,--defsym=__bss_end__=sdk_ram+36"
 )
-target_compile_definitions(sdk_entry_tests PRIVATE
-    $<$<COMPILE_LANGUAGE:ASM>:main=Example_Main>
+target_link_options(sdk_empty_entry_tests PRIVATE
+    "-Wl,--defsym=__data_end__=sdk_ram+4"
+    "-Wl,--defsym=__bss_end__=sdk_ram+20"
 )
+target_compile_definitions(sdk_empty_entry_tests PRIVATE EMPTY_SECTIONS)
 
 add_qemu_test(task_tests
     task_tests.c

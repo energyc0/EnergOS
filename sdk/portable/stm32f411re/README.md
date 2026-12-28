@@ -12,8 +12,9 @@ API addresses using `--just-symbols`.
 - `.text` includes `.rodata`. Inspect strings with `arm-none-eabi-objdump
   -s -j .text` even when the ELF has no separate `.rodata` section.
 - `.data` has a RAM address and a Flash load address immediately after
-  TEXT. BSS consumes RAM only. The current startup stub does not copy
-  initialized data or clear BSS. Avoid relying on either startup effect.
+  TEXT. BSS consumes RAM only. On each launch, `_start` copies `.data`
+  from Flash to RAM and clears `.bss` before entering `main`. It preserves
+  the task argument in r0 and uses the stack prepared by the kernel.
 - The guard starts at the end of BSS rounded up to 256 bytes. The stack
   begins 256 bytes later and grows down from the end of slot RAM. The
   linker requires at least 512 bytes of usable stack.
